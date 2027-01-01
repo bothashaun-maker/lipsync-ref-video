@@ -2,54 +2,48 @@ import json
 
 CELLS = []
 
-md0 = """<div style='text-align: center; padding: 28px; background: linear-gradient(135deg, #0f0e0e 0%, #1b1e23 100%); border-radius: 14px; margin: 10px 0; color: #f3f1ec;'>
-  <h1 style='margin: 0 0 6px 0; font-size: 2.2em; letter-spacing: -0.02em;'>🎵 Lipsync &amp; Ref-Video Studio</h1>
-  <p style='margin: 0; font-size: 1.05em; color: #a3a3ab;'>Character image + your song &rarr; lipsynced video</p>
+md0 = """<div style='text-align: center; padding: 30px; background: linear-gradient(135deg, #0f0e0e 0%, #14242a 100%); border-radius: 15px; margin: 10px 0; box-shadow: 0 10px 30px rgba(0,0,0,0.4);'>
+  <h1 style='color: #f3f1ec; margin: 0 0 8px 0; font-size: 2.3em; letter-spacing: -0.02em;'>🎵 Lipsync &amp; Ref-Video Studio</h1>
+  <h3 style='color: #7fd8d8; margin: 0 0 5px 0; font-weight: 400;'>Google Colab T4 Edition | MiniMax H3 Ref2VA</h3>
+  <p style='color: #a3a3ab; margin: 0;'>Character still + your song &rarr; lipsynced video &rarr; optional motion-transfer</p>
 </div>
 
 <p align="center">
   <img src="https://img.shields.io/badge/ComfyUI-0.45-16a34a?style=for-the-badge&logo=pytorch&logoColor=white" />
   <img src="https://img.shields.io/badge/H3%20Editor-0.21.0-e0a24a?style=for-the-badge&logoColor=white" />
   <img src="https://img.shields.io/badge/MiniMax%20H3-ref2va-0f0e0e?style=for-the-badge&logoColor=white" />
+  <img src="https://img.shields.io/badge/Colab-T4%20GPU-4285F4?style=for-the-badge&logo=google-colab&logoColor=white" />
 </p>
 
-**What it does.** You bring a character still and a song. This notebook starts
-ComfyUI with the H3 Editor pack, uploads the character to the cast, and renders a
-clip whose picture is generated to your song's slice. The same editor also
-carries ref-video motion transfer, so a reference clip can drive a new scene.
+**Quick start:** choose **Runtime → Change runtime type → T4 GPU**, run **Step 1** and **Step 2**, drop your character portrait and your song into the Files pane, set the paths in **Step 1**, then run **Step 3** and **Step 4**. The editor opens in its own tab. **Step 5** builds the clips, **Step 6** waits for the render, **Step 7** packs the project.
 
-**The example:** drop your character portrait in the Files pane, drop your song
-into the same folder, set the paths in cell 1, and run top to bottom. The song is built into one clip per
-CLIP_SECONDS (60 by default), queued one by one, and the result is packed and downloaded at the end.
+## 🎛️ How to get a good render
 
-**Before you run:** pick a GPU runtime (Runtime, Change runtime type). The pinned
-runtime is a **T4** — the same as the two reference notebooks this is built on. A
-full-size final needs about 40 GB of GPU memory; a larger card (A100/L4) renders
-faster and leaves room. Drafts are the intended T4 path; finals want more. The
-notebook downloads only the four models it actually uses — the text encoder, the
-video and audio VAEs, and the ref2va 14B diffusion — about 38 GB, once per runtime.
-Renders come out as sampled at **1024×576 (~0.6 MP, ~580p)** — the editor's 32px grid refuses literal 720p;
-1280×704 (~720p) is the nearest. Upscale after, as you planned. Everything is pinned:
-ComfyUI `v0.45.0`, H3 Editor `fb1deb5` (0.21.0). The notebook is a launcher. ComfyUI and the pack do the work.
+1. **The face is the whole job.** Give the character 3–8 pictures of the face and head from a few angles — front, three-quarter, side — cropped tight, with no fixed outfit (the RefMix lesson from the H3 video). For several looks, add one or two pictures of the character in each outfit, cropped below the chin — a face in the look picture reads as a second person.
+2. **One shot, one look.** A look change in the middle of a shot carries the old clothes with it; start a new clip at the change. Aim for 5–10 seconds per clip — the pack renders 0.5–60 s clips and snaps them to renderable lengths.
+3. **The prompt describes motion, not the picture.** The already-rendered still carries the scene; the action must change something. A picture-only prompt makes the model invent a story in whatever it invents.
+4. **Match the song.** The lipsynced picture is the song's rhythm: the editor queues a clip per slice of the song, at your chosen size. 1280×704 is the nearest ~720p the editor's 32px grid allows (1280×720 is refused); the draft here renders 1024×576 so it fits a T4. Upscale the finished cuts afterwards, as you planned.
+5. **The small encoder for a tight card.** When the 32B text encoder does not fit a T4, `SMALL_ENCODER = True` (step 1) pulls a 4B encoder plus the 26 MB projection instead — the pack documents this for exactly that case. It knows less: named people and speech in other languages suffer. English, one character, clean prompts — it works. Listen to every line it speaks.
+6. **A good cut is a good cut.** Keep the audio window tight to the render — a matched-length song means the video and the sound start at the same time; whatever clips are left after the render can sit in the Files pane for the final cut in your editor.
+
+The example: drop your character portrait in the Files pane, drop your song into the same folder, set the paths in **Step 1**, and run top to bottom. The song is built into one clip per **CLIP_SECONDS** (60 by default), queued one by one, and the result is packed and downloaded at the end.
 """
 
-code1 = """#@title 1. Settings — the paths you will point at
+code1 = """#@title 📦 Step 1: Settings — the paths you will point at
 #@markdown Pick the GPU runtime (Runtime, Change runtime type) before anything else, then run this cell.
-MODELS_ON_DRIVE = True       # @param {type:"boolean"} -- models on Drive (persistent, survives restarts). Free-tier Colab keeps only ~40-50 GB usable in /content; Drive cache is ~38 GB once per session
+MODELS_ON_DRIVE = True       # @param {type:"boolean"} -- models on Drive (persistent, survives restarts). Free-tier Colab keeps only ~40-50 GB usable in /content; the Drive cache is ~9-38 GB once per session
 COMFYUI_REF = "v0.45.0"      # @param {type:"string"}
 EDITOR_REF = "fb1deb5"      # @param {type:"string"} -- H3 Editor 0.21.0, pinned
-RENDER_SIZE = "1024x576"         # @param {type:"string"} -- 1024x576 (~0.6 MP, ~580p); 1280x704 (~720p) fits a bigger card
+SMALL_ENCODER = True       # @param {type:"boolean"} -- True on a T4: the 4B encoder + 26 MB projection (~4.5 GB) instead of the 32B (15.7 GB). The pack says to use it only when the 32B does not fit; it knows less — speech and named people suffer most
+RENDER_SIZE = "1024x576"   # @param {type:"string"} -- 1024x576 (~0.6 MP, ~580p); 1280x704 (~720p) fits a bigger card. 1280x720 is refused by the editor's 32px grid
 QUALITY = "draft"            # @param ["draft", "final"]
-# Renders come out as sampled at this size, on the editor's 32px grid (720p = 1280x720 is refused). Upscale after.
-# PROFILE = which checkpoint family renders the clip. "hyperflow" (the editor's default) renders reference clips
-# on the ref2va 14B in cell 3. Changing it needs that profile's weights, which we do not download.
 PROFILE = "hyperflow"        # @param ["hyperflow", "h3_turbo", "pi_h3", "lightx2v", "h3", "singularity", "singularity_v3", "dasiwa", "dasiwa_turbo", "dasiwa_v5", "eros", "prism", "prism_v3", "sulphur3", "triprism"]
 
 CHARACTER = "/content/character.png"      # @param {type:"string"} -- the character still you want to lipsync
 SONG = "/content/song.mp3"                 # @param {type:"string"} -- the song to lipsync to
-CLIP_SECONDS = 60                          # @param {type:"integer"} -- seconds per clip (0.5–60); cell 5 builds the whole song in pieces of this size. 3+ min song at 60 s = a few clips. Drop it to 30-45 if the T4 struggles
-REF_VIDEO = ""                             # @param {type:"string"} -- OPTIONAL: leave blank to skip motion transfer in cell 6
-REF_VIDEO_SECONDS = 6                     # @param {type:"integer"} -- seconds of REF_VIDEO to transfer (2–30 s / 48–720 frames); cell 6 uses it
+CLIP_SECONDS = 60                          # @param {type:"integer"} -- seconds per clip (0.5–60); the song is built in pieces of this size. 3+ min song at 60 s = a few clips. Drop it to 30-45 if the T4 struggles
+REF_VIDEO = ""                             # @param {type:"string"} -- OPTIONAL: leave blank to skip motion transfer in Step 6
+REF_VIDEO_SECONDS = 6                     # @param {type:"integer"} -- seconds of REF_VIDEO to transfer (2–30 s / 48–720 frames); Step 6 uses it
 
 import os, subprocess, sys
 ROOT = "/content/ComfyUI"
@@ -65,10 +59,10 @@ def gpu_line():
 print("GPU:", gpu_line())
 print("Character:", CHARACTER, "exists" if os.path.exists(CHARACTER) else "(missing — drop it into the Files pane in this folder)")
 print("Song:      ", SONG, "exists" if os.path.exists(SONG) else "(missing — drop the song into the Files pane in this folder)")
-print("Ref video: ", REF_VIDEO, "exists" if os.path.exists(REF_VIDEO) else "(not needed — cell 6 will be skipped)")
+print("Ref video: ", REF_VIDEO, "exists" if os.path.exists(REF_VIDEO) else "(not needed — Step 6 will be skipped)")
 """
 
-code2 = """#@title 2. Install ComfyUI and H3 Editor (pinned)
+code2 = """#@title 📦 Step 2: Install ComfyUI and H3 Editor (pinned)
 import os, subprocess, sys
 
 def sh(*command):
@@ -92,7 +86,7 @@ for attempt in range(1, 4):
         sh(sys.executable, "-m", "pip", "install", "-q", "-r", ROOT + "/requirements.txt")
         sh(sys.executable, "-m", "pip", "install", "-q", "-r", PACK + "/requirements.txt", "hf_transfer")
         break
-    except subprocess.CalledProcessError as error:
+    except subprocess.CalledProcessError:
         if attempt == 3:
             raise
         print("⚠️  Install failed (attempt %d of 3) — retrying in 4 s" % attempt)
@@ -100,18 +94,28 @@ for attempt in range(1, 4):
 print("ComfyUI", said("git", "-C", ROOT, "describe", "--tags", "--always"), "| H3 Editor", said("git", "-C", PACK, "log", "-1", "--format=%h"))
 """
 
-code3 = """#@title 3. Get the models — only what this notebook needs (~38 GB, once per session)
+code3 = """#@title 📦 Step 3: Get the models — only what this notebook needs
 #@markdown Models land in /content (local disk, fast). With MODELS_ON_DRIVE they also persist to your Drive cache,
-#@markdown so a re-run or a new session skips the download. The live line redraws with \\r and shows bytes on disk, so it never lies.
-# Only what this workflow uses, in the order the canvas loads them:
-#   text encoder (15.7 GB) + video VAE (5.2 GB) + audio VAE (0.6 GB) + ref2va 14B (16.4 GB)
-#   = ~38 GB total. fl2va, the latent upscaler and taeh3 are NOT needed and are not downloaded.
-MODELS = [
-    ("Comfy-Org/MiniMax-H3", "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors", "text_encoders"),
-    ("Comfy-Org/MiniMax-H3", "minimax_h3_video_vae_fp16.safetensors", "vae"),
-    ("Comfy-Org/MiniMax-H3", "minimax_h3_audio_vae_fp32.safetensors", "vae"),
-    ("VideoRebirthAI/hyperflow-h3-flash", "minimax_h3_ref2va_hyperflow_flash_14b-int8_convrot.safetensors", "diffusion_models/hyperflow"),
-]
+#@markdown so a re-run or a new session skips the download. The ⏳ line redraws with \\r and shows bytes on disk, so it never lies.
+if SMALL_ENCODER:
+    # The 4B encoder + 26 MB projection, instead of the 32B (~15.7 GB). The pack's own docs say to use this only
+    # when the 32B does not fit; it knows less (named people, speech in other languages). It needs a project set
+    # with text_encoder + text_projection — Step 5 does it.
+    MODELS = [
+        ("Comfy-Org/Krea-2", "qwen3vl_4b_int8_convrot.safetensors", "text_encoders"),
+        ("NicoLab28/ClipProj-MiniMax-H3", "mmh3-4b-ClipProj-v3.1.safetensors", "clip_projections"),
+        ("Comfy-Org/MiniMax-H3", "minimax_h3_video_vae_fp16.safetensors", "vae"),
+        ("Comfy-Org/MiniMax-H3", "minimax_h3_audio_vae_fp32.safetensors", "vae"),
+        ("VideoRebirthAI/hyperflow-h3-flash", "minimax_h3_ref2va_hyperflow_flash_14b-int8_convrot.safetensors", "diffusion_models/hyperflow"),
+    ]
+else:
+    # The 32B encoder (15.7 GB) — the full-strength path, needs a card that can hold it.
+    MODELS = [
+        ("Comfy-Org/MiniMax-H3", "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors", "text_encoders"),
+        ("Comfy-Org/MiniMax-H3", "minimax_h3_video_vae_fp16.safetensors", "vae"),
+        ("Comfy-Org/MiniMax-H3", "minimax_h3_audio_vae_fp32.safetensors", "vae"),
+        ("VideoRebirthAI/hyperflow-h3-flash", "minimax_h3_ref2va_hyperflow_flash_14b-int8_convrot.safetensors", "diffusion_models/hyperflow"),
+    ]
 import os, shutil, subprocess, sys, time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -177,7 +181,7 @@ if MODELS_ON_DRIVE:
     print("Drive cache (persistent): %.1f GB" % (kept_total / 1e9))
 """
 
-code5 = """#@title 4. Start ComfyUI and open the editor
+code4 = """#@title 🚀 Step 4: Start ComfyUI and open the editor
 import os, subprocess, sys, time, urllib.request
 
 if not globals().get("COMFY") or COMFY.poll() is not None:
@@ -200,8 +204,8 @@ from google.colab import output
 output.serve_kernel_port_as_window(8188, path="/h3take/editor")
 """
 
-code6 = """#@title 5. Build the lipsync clips
-#@markdown Upload the character still and the song into the Files pane (or fix the paths in cell 1) before running this cell.
+code5 = """#@title 🎥 Step 5: Build the lipsync clips
+#@markdown Upload the character still and the song into the Files pane (or fix the paths in Step 1) before running this cell.
 #@markdown The song is uploaded first here, so its real length is known. This cell then builds one clip per CLIP_SECONDS
 #@markdown slice of the song, each with its own track slice and the character cast in it, and queues them all.
 import json, os, shutil, sys, tempfile, time, urllib.request
@@ -245,7 +249,7 @@ def upload(path, file_path, fields=None):
             return json.loads(response.read() or b"null")
 
 if not (CHARACTER and os.path.exists(CHARACTER)) or not (SONG and os.path.exists(SONG)):
-    raise SystemExit("Missing files — character still: %s, song: %s. Drop them into the Files pane (or fix the paths in cell 1), then re-run the cell." % (CHARACTER, SONG))
+    raise SystemExit("Missing files — character still: %s, song: %s. Drop them into the Files pane (or fix the paths in Step 1), then re-run the cell." % (CHARACTER, SONG))
 
 PROJECT_NAME = "Lipsync_Song"
 created = call("POST", "/projects", {"name": PROJECT_NAME})
@@ -262,8 +266,14 @@ print("📤 Uploading the character still...")
 still_asset = upload("/project/%s/asset" % PROJECT, CHARACTER)
 print("✅ Still:", still_asset.get("file"), still_asset.get("subfolder"))
 
+project_fields = {"style": "Highly realistic live-action", "profile": PROFILE, "sizes": {"draft": RENDER_SIZE, "final": RENDER_SIZE}}
+if SMALL_ENCODER:
+    # The 4B encoder + the projection — the pack's own shape for not fitting the 32B.
+    project_fields["text_encoder"] = "qwen3vl_4b_int8_convrot.safetensors"
+    project_fields["text_projection"] = "mmh3-4b-ClipProj-v3.1.safetensors"
+
 ops = [
-    {"op": "set_project", "fields": {"style": "Highly realistic live-action", "profile": PROFILE, "sizes": {"draft": RENDER_SIZE, "final": RENDER_SIZE}}},
+    {"op": "set_project", "fields": project_fields},
     {"op": "add_cast", "as": "hero", "fields": {
         "name": "Hero",
         "description": "the character from the still, in the song's world",
@@ -299,7 +309,7 @@ reply = call("POST", "/project/%s/ops" % PROJECT, {"ops": ops}, timeout=3600)
 print(json.dumps(reply, indent=1, ensure_ascii=False)[:3000])
 """
 
-code7 = """#@title 6. Wait for the render and optionally try a motion-transfer ref-video
+code6 = """#@title ⏳ Step 6: Wait for the render and optionally try a motion-transfer ref-video
 #@markdown The wait blocks until nothing in the project is rendering. Then, if a reference video is present,
 #@markdown a motion-transfer clip is queued next to the source footage (keeping the original untouched).
 import json, os, time, urllib.request
@@ -351,7 +361,7 @@ else:
     print("\\n⏭️  No reference video — skipping motion transfer. Drop a video in the Files pane and re-run.")
 """
 
-code8 = """#@title 7. Pack the project for download
+code7 = """#@title 📦 Step 7: Pack the project for download
 #@markdown Packs the project, with every take, into one file you can download from the Files pane.
 import os, tarfile
 packed = "/content/%s_from_colab.tar" % PROJECT
@@ -361,14 +371,15 @@ print(packed, "%.0f MB" % (os.path.getsize(packed) / 1e6))
 print("✅ The project is on the Files pane. Carry it home to your own ComfyUI's output folder.")
 """
 
-md9 = """## Notes
+md8 = """## Notes
 
 - **Finals need more GPU.** A draft is small and fast. If a final fails for memory, set the project's **Final size** to Large in the editor's Project tab, or reduce the size for the clip.
-- **Ref-video (optional).** Bring a reference video into the Files pane, set `REF_VIDEO` in cell 1, and cell 6 queues a motion-transfer clip. The source footage stays untouched — motion transfer adds a new take next to it. See `docs/motion-transfer.md` in the pack for the modes (replace, new scene, pose choreography) and models.
+- **The small encoder (4B) is the T4 path.** With `SMALL_ENCODER = True` (the default here), Step 5 asks the project for the 4B encoder and the 26 MB projection — about 4.5 GB instead of 15.7 GB. The pack warns it knows less: named people and speech in languages other than English suffer most. For a fully English line with one character it holds up; listen to every spoken line. Set `SMALL_ENCODER = False` and the 32B in Step 3 is used instead — you need a card that can hold it.
+- **Character sheet.** The still is one picture of the face, not a sheet. If you can, give the cast 3–8 pictures cropped tight — face and head from a few angles (front, three-quarter, side), no fixed outfit in any of them. Tight crops hold the face. One or two pictures per look, cropped below the chin, and never a face in the look picture.
+- **Ref-video (optional).** Bring a reference video into the Files pane, set `REF_VIDEO` in Step 1, and Step 6 queues a motion-transfer clip. The source footage stays untouched — motion transfer adds a new take next to it. See `docs/motion-transfer.md` in the pack for the modes (replace, new scene, pose choreography) and models.
 - **Logs.** ComfyUI writes to `/content/comfyui.log`. `!tail -50 /content/comfyui.log` shows the end of it.
-- **The editor link** from step 4 works only in your own browser, signed in to this Colab. Nothing is exposed publicly.
-- **VFX clips render in the browser** — the editor page renders what the page says, so the editor must be open.
-- **The character is reference, not a frame it must hit.** The still is used as cast; H3 may still vary the composition. Keep the still's lighting and outfit consistent with the song's world.
+- **The editor link** from Step 4 works only in your own browser, signed in to this Colab. Nothing is exposed publicly.
+- **The editor is not a Gradio app** — there is no public link by design; the editor is a ComfyUI web extension opened in its own tab.
 """
 
 cells = []
@@ -385,11 +396,11 @@ md_cell(md0)
 code_cell(code1)
 code_cell(code2)
 code_cell(code3)
+code_cell(code4)
 code_cell(code5)
 code_cell(code6)
 code_cell(code7)
-code_cell(code8)
-md_cell(md9)
+md_cell(md8)
 
 notebook = {
     "nbformat": 4,
