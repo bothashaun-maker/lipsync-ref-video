@@ -35,7 +35,7 @@ ComfyUI `v0.45.0`, H3 Editor `fb1deb5` (0.21.0). The notebook is a launcher. Com
 
 code1 = """#@title 1. Settings — the paths you will point at
 #@markdown Pick the GPU runtime (Runtime, Change runtime type) before anything else, then run this cell.
-MODELS_ON_DRIVE = False      # @param {type:"boolean"} -- copy models from Drive if a cache already exists
+MODELS_ON_DRIVE = True       # @param {type:"boolean"} -- models on Drive (persistent, survives restarts). Free-tier Colab keeps only ~40-50 GB usable in /content; Drive cache is ~38 GB once per session
 COMFYUI_REF = "v0.45.0"      # @param {type:"string"}
 EDITOR_REF = "fb1deb5"      # @param {type:"string"} -- H3 Editor 0.21.0, pinned
 RENDER_SIZE = "1024x576"         # @param {type:"string"} -- 1024x576 (~0.6 MP, ~580p); 1280x704 (~720p) fits a bigger card
@@ -94,8 +94,9 @@ for attempt in range(1, 4):
 print("ComfyUI", said("git", "-C", ROOT, "describe", "--tags", "--always"), "| H3 Editor", said("git", "-C", PACK, "log", "-1", "--format=%h"))
 """
 
-code3 = """#@title 3. Get the models — only what this notebook needs (~38 GB, once per runtime)
-#@markdown The default files a clip renders with, plus the two a final adds. Watch the live line: it redraws with \\r and shows bytes on disk, so it never lies.
+code3 = """#@title 3. Get the models — only what this notebook needs (~38 GB, once per session)
+#@markdown Models land in /content (local disk, fast). With MODELS_ON_DRIVE they also persist to your Drive cache,
+#@markdown so a re-run or a new session skips the download. The live line redraws with \\r and shows bytes on disk, so it never lies.
 # Only what this workflow uses, in the order the canvas loads them:
 #   text encoder (15.7 GB) + video VAE (5.2 GB) + audio VAE (0.6 GB) + ref2va 14B (16.4 GB)
 #   = ~38 GB total. fl2va, the latent upscaler and taeh3 are NOT needed and are not downloaded.
@@ -136,6 +137,10 @@ def download(repo, name, folder):
     began = time.time()
     got = hf_hub_download(repo, inside, local_dir=os.path.join(ROOT, "_hf"))
     shutil.copyfile(got, target)
+    if MODELS_ON_DRIVE:
+        # Persist back to Drive — the next session skips the download entirely.
+        os.makedirs(os.path.dirname(kept), exist_ok=True)
+        shutil.copyfile(target, kept)
     return name, "downloaded", time.time() - began
 
 print("Starting downloads...")
@@ -156,7 +161,14 @@ for f in futures:
     name, state, seconds = f.result()
     print("  %s — %s%s" % (name, state, " (%.0f s)" % seconds if seconds else ""))
 free = subprocess.run(["df", "-h", "/content"], capture_output=True, text=True).stdout.splitlines()[-1].split()[-2]
-print("Disk free:", free)
+print("Disk free (/content):", free)
+if MODELS_ON_DRIVE:
+    kept_total = 0
+    for repo, name, folder in MODELS:
+        kept = os.path.join(DRIVE_CACHE, folder, name)
+        if os.path.exists(kept):
+            kept_total += Path(kept).stat().st_size
+    print("Drive cache (persistent): %.1f GB" % (kept_total / 1e9))
 """
 
 code4 = """#@title 5. Bring your files — once ComfyUI is open
