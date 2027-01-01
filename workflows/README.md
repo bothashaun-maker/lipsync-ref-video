@@ -38,7 +38,7 @@ dropdown, and the button shows the uploaded file.
 - `video_mode` = **off** (the reference video is a reference, not a held span)
 - `anchor` = `none`, `ref_image_size` = `match`, `audio_feather` = 8
 - `prompt` = a starting lipsync prompt — edit it for your scene
-- 1344×768 @ 24 fps, 192 frames (~8 s) — edit width/height/length
+- 1024×576 @ 24 fps, 192 frames (~8 s) — edit width/height/length to your own size. The editor's 32px grid refuses literal 720p (1280×720); 1280×704 is the nearest
 
 ## Using it
 

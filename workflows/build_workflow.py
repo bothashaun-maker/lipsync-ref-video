@@ -60,8 +60,8 @@ prompt = (
 
 take["widgets_values"] = [
     prompt,          # prompt
-    1344,            # width
-    768,             # height
+    1024,            # width
+    576,             # height
     192,             # length  (~8s @ 24 fps)
     "ref2va",        # checkpoint — required for reference images
     "none",          # anchor
@@ -79,8 +79,8 @@ take["widgets_values"] = [
 ]
 take["widgets_values_named"] = {
     "prompt": prompt,
-    "width": 1344,
-    "height": 768,
+    "width": 1024,
+    "height": 576,
     "length": 192,
     "checkpoint": "ref2va",
     "anchor": "none",
@@ -187,7 +187,8 @@ note["widgets_values"][0] = (
     "1. **Load Image** — upload your character still. It becomes **ref_image_0**.\n"
     "2. **Load Audio** — upload your song. It becomes **source_audio**, and **audio_hold = full** generates the picture to the existing track.\n"
     "3. **Load Video** — upload your reference clip (2–15 s, 24 fps). Its frames go to **ref_video_0**, its sound to **ref_video_audio_0**.\n"
-    "4. **H3 Take** — write the shot, keep checkpoint on **ref2va** (references need it), and press **Run**.\n\n"
+    "4. **H3 Take** — write the shot, keep checkpoint on **ref2va** (references need it), and press **Run**.\n"
+    "   Defaults render at 1024×576 (~0.6 MP, ~580p) — upscale after, as you planned. 720p (1280×720) is refused by the editor's 32px grid; 1280×704 is the nearest.\n\n"
     "The model is HyperFlow H3 14B INT8 (ref2va). All three uploads are auto-attached buttons on the canvas — drop, paste, or press the button. The saved video starts with the held frames; trim them off, or place extensions on your timeline in **H3 Editor**."
 )
 note["widgets_values_named"]["text"] = note["widgets_values"][0]

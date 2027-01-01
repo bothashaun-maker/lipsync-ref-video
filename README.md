@@ -11,6 +11,9 @@ Two surfaces, same workflow:
 - `workflows/Lipsync_Ref_Video_Studio.json` — the ComfyUI canvas workflow (character, song and ref-video upload buttons on the canvas). See `workflows/README.md`.
 - `colab/Lipsync_Ref_Video_Studio.ipynb` — the same job scripted as a Colab launcher. See its notes.
 
+Render size: 1024×576 (~0.6 MP, ~580p) by default, sampled — upscale after. The
+editor's 32px grid refuses literal 720p; the nearest is 1280×704 (~720p).
+
 Neither surface has been executed yet — both need a GPU runtime and ~38 GB of model downloads.
 
 Runtime: T4 by pin, the same as the two reference notebooks this is built on

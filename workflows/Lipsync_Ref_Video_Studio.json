@@ -770,8 +770,8 @@
       },
       "widgets_values": [
         "Integrated multimodal description: [Shot 1] Live-action, cinematic \u2014 the character sings along lyrically with the song. The character is centered in warm light, the face and mouth move with the syllables, the room is dark and intimate.\n\noverall_soundscape: the song.\n\nnon_diegetic_music: N/A",
-        1344,
-        768,
+        1024,
+        576,
         192,
         "ref2va",
         "none",
@@ -789,8 +789,8 @@
       ],
       "widgets_values_named": {
         "prompt": "Integrated multimodal description: [Shot 1] Live-action, cinematic \u2014 the character sings along lyrically with the song. The character is centered in warm light, the face and mouth move with the syllables, the room is dark and intimate.\n\noverall_soundscape: the song.\n\nnon_diegetic_music: N/A",
-        "width": 1344,
-        "height": 768,
+        "width": 1024,
+        "height": 576,
         "length": 192,
         "checkpoint": "ref2va",
         "anchor": "none",
@@ -1351,10 +1351,10 @@
       "outputs": [],
       "properties": {},
       "widgets_values": [
-        "# Lipsync & Ref-Video Studio (H3 Take)\n\nOne canvas: your character, your song, your reference video.\n\n1. **Load Image** \u2014 upload your character still. It becomes **ref_image_0**.\n2. **Load Audio** \u2014 upload your song. It becomes **source_audio**, and **audio_hold = full** generates the picture to the existing track.\n3. **Load Video** \u2014 upload your reference clip (2\u201315 s, 24 fps). Its frames go to **ref_video_0**, its sound to **ref_video_audio_0**.\n4. **H3 Take** \u2014 write the shot, keep checkpoint on **ref2va** (references need it), and press **Run**.\n\nThe model is HyperFlow H3 14B INT8 (ref2va). All three uploads are auto-attached buttons on the canvas \u2014 drop, paste, or press the button. The saved video starts with the held frames; trim them off, or place extensions on your timeline in **H3 Editor**."
+        "# Lipsync & Ref-Video Studio (H3 Take)\n\nOne canvas: your character, your song, your reference video.\n\n1. **Load Image** \u2014 upload your character still. It becomes **ref_image_0**.\n2. **Load Audio** \u2014 upload your song. It becomes **source_audio**, and **audio_hold = full** generates the picture to the existing track.\n3. **Load Video** \u2014 upload your reference clip (2\u201315 s, 24 fps). Its frames go to **ref_video_0**, its sound to **ref_video_audio_0**.\n4. **H3 Take** \u2014 write the shot, keep checkpoint on **ref2va** (references need it), and press **Run**.\n   Defaults render at 1024\u00d7576 (~0.6 MP, ~580p) \u2014 upscale after, as you planned. 720p (1280\u00d7720) is refused by the editor's 32px grid; 1280\u00d7704 is the nearest.\n\nThe model is HyperFlow H3 14B INT8 (ref2va). All three uploads are auto-attached buttons on the canvas \u2014 drop, paste, or press the button. The saved video starts with the held frames; trim them off, or place extensions on your timeline in **H3 Editor**."
       ],
       "widgets_values_named": {
-        "text": "# Lipsync & Ref-Video Studio (H3 Take)\n\nOne canvas: your character, your song, your reference video.\n\n1. **Load Image** \u2014 upload your character still. It becomes **ref_image_0**.\n2. **Load Audio** \u2014 upload your song. It becomes **source_audio**, and **audio_hold = full** generates the picture to the existing track.\n3. **Load Video** \u2014 upload your reference clip (2\u201315 s, 24 fps). Its frames go to **ref_video_0**, its sound to **ref_video_audio_0**.\n4. **H3 Take** \u2014 write the shot, keep checkpoint on **ref2va** (references need it), and press **Run**.\n\nThe model is HyperFlow H3 14B INT8 (ref2va). All three uploads are auto-attached buttons on the canvas \u2014 drop, paste, or press the button. The saved video starts with the held frames; trim them off, or place extensions on your timeline in **H3 Editor**."
+        "text": "# Lipsync & Ref-Video Studio (H3 Take)\n\nOne canvas: your character, your song, your reference video.\n\n1. **Load Image** \u2014 upload your character still. It becomes **ref_image_0**.\n2. **Load Audio** \u2014 upload your song. It becomes **source_audio**, and **audio_hold = full** generates the picture to the existing track.\n3. **Load Video** \u2014 upload your reference clip (2\u201315 s, 24 fps). Its frames go to **ref_video_0**, its sound to **ref_video_audio_0**.\n4. **H3 Take** \u2014 write the shot, keep checkpoint on **ref2va** (references need it), and press **Run**.\n   Defaults render at 1024\u00d7576 (~0.6 MP, ~580p) \u2014 upscale after, as you planned. 720p (1280\u00d7720) is refused by the editor's 32px grid; 1280\u00d7704 is the nearest.\n\nThe model is HyperFlow H3 14B INT8 (ref2va). All three uploads are auto-attached buttons on the canvas \u2014 drop, paste, or press the button. The saved video starts with the held frames; trim them off, or place extensions on your timeline in **H3 Editor**."
       },
       "color": "#432",
       "bgcolor": "#653"

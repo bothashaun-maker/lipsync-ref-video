@@ -28,8 +28,9 @@ full-size final needs about 40 GB of GPU memory; a larger card (A100/L4) renders
 faster and leaves room. Drafts are the intended T4 path; finals want more. The
 notebook downloads only the four models it actually uses — the text encoder, the
 video and audio VAEs, and the ref2va 14B diffusion — about 38 GB, once per runtime.
-Everything is pinned: ComfyUI `v0.45.0`, H3 Editor `fb1deb5` (0.21.0). The
-notebook is a launcher. ComfyUI and the pack do the work.
+Renders come out as sampled at **1024×576 (~0.6 MP, ~580p)** — the editor's 32px grid refuses literal 720p;
+1280×704 (~720p) is the nearest. Upscale after, as you planned. Everything is pinned:
+ComfyUI `v0.45.0`, H3 Editor `fb1deb5` (0.21.0). The notebook is a launcher. ComfyUI and the pack do the work.
 """
 
 code1 = """#@title 1. Settings — the paths you will point at
@@ -37,7 +38,9 @@ code1 = """#@title 1. Settings — the paths you will point at
 MODELS_ON_DRIVE = False      # @param {type:"boolean"} -- copy models from Drive if a cache already exists
 COMFYUI_REF = "v0.45.0"      # @param {type:"string"}
 EDITOR_REF = "fb1deb5"      # @param {type:"string"} -- H3 Editor 0.21.0, pinned
+RENDER_SIZE = "1024x576"         # @param {type:"string"} -- 1024x576 (~0.6 MP, ~580p); 1280x704 (~720p) fits a bigger card
 QUALITY = "draft"            # @param ["draft", "final"]
+# Renders come out as sampled at this size, on the editor's 32px grid (720p = 1280x720 is refused). Upscale after.
 PROFILE = "hyperflow"        # @param ["hyperflow", "h3_turbo", "pi_h3", "lightx2v", "h3", "singularity", "singularity_v3", "dasiwa", "dasiwa_turbo", "dasiwa_v5", "eros", "prism", "prism_v3", "sulphur3", "triprism"]
 
 CHARACTER = "/content/character.png"      # @param {type:"string"} -- the character still you want to lipsync
@@ -255,7 +258,7 @@ still_asset = upload("/project/%s/asset" % PROJECT, CHARACTER)
 print("✅ Still:", still_asset.get("file"), still_asset.get("subfolder"))
 
 ops = [
-    {"op": "set_project", "fields": {"style": "Highly realistic live-action", "profile": PROFILE}},
+    {"op": "set_project", "fields": {"style": "Highly realistic live-action", "profile": PROFILE, "sizes": {"draft": RENDER_SIZE, "final": RENDER_SIZE}}},
     {"op": "add_cast", "as": "hero", "fields": {
         "name": "Hero",
         "description": "the character from the still, in the song's world",
