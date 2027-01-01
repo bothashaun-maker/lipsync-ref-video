@@ -12,5 +12,10 @@ Two surfaces, same workflow:
 - `colab/Lipsync_Ref_Video_Studio.ipynb` — the same job scripted as a Colab launcher. See its notes.
 
 Neither surface has been executed yet — both need a GPU runtime and ~38 GB of model downloads.
+
+Runtime: T4 by pin, the same as the two reference notebooks this is built on
+(drafts are the T4 path; full-size finals need about 40 GB of GPU memory, so a
+larger card such as A100/L4 renders faster and leaves room). The pin is set
+in the notebook metadata (`metadata.colab.gpuType`).
 It is a launcher: ComfyUI + the H3 Editor pack do the work, the notebook does
 setup, the browser does the talking.

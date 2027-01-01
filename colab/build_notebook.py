@@ -22,11 +22,14 @@ carries ref-video motion transfer, so a reference clip can drive a new scene.
 into the same folder, set the paths in cell 1, and run top to bottom. One
 clip is queued automatically and the result can be packed and downloaded.
 
-**Before you run:** pick a GPU runtime (an A100; drafts run comfortably on 40 GB,
-finals want more memory). The notebook downloads only the four models it actually
-uses — the text encoder, the video and audio VAEs, and the ref2va 14B diffusion —
-about 38 GB, once per runtime. Everything is pinned: ComfyUI `v0.45.0`, H3 Editor
-`fb1deb5` (0.21.0). The notebook is a launcher. ComfyUI and the pack do the work.
+**Before you run:** pick a GPU runtime (Runtime, Change runtime type). The pinned
+runtime is a **T4** — the same as the two reference notebooks this is built on. A
+full-size final needs about 40 GB of GPU memory; a larger card (A100/L4) renders
+faster and leaves room. Drafts are the intended T4 path; finals want more. The
+notebook downloads only the four models it actually uses — the text encoder, the
+video and audio VAEs, and the ref2va 14B diffusion — about 38 GB, once per runtime.
+Everything is pinned: ComfyUI `v0.45.0`, H3 Editor `fb1deb5` (0.21.0). The
+notebook is a launcher. ComfyUI and the pack do the work.
 """
 
 code1 = """#@title 1. Settings — the paths you will point at
@@ -334,7 +337,8 @@ def md_cell(source):
     cells.append({"cell_type": "markdown", "metadata": {}, "source": source.splitlines(keepends=True)})
 
 def code_cell(source):
-    cells.append({"cell_type": "code", "metadata": {}, "source": source.splitlines(keepends=True),
+    cells.append({"cell_type": "code", "metadata": {"cellView": "form"},
+                  "source": source.splitlines(keepends=True),
                   "outputs": [], "execution_count": None})
 
 md_cell(md0)
@@ -355,7 +359,7 @@ notebook = {
         "accelerator": "GPU",
         "kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"},
         "language_info": {"name": "python", "version": "3.12.0"},
-        "colab": {"provenance": [], "gpuType": "A100"},
+        "colab": {"provenance": [], "gpuType": "T4"},
     },
     "cells": cells,
 }
