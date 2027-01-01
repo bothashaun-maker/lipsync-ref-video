@@ -41,13 +41,15 @@ EDITOR_REF = "fb1deb5"      # @param {type:"string"} -- H3 Editor 0.21.0, pinned
 RENDER_SIZE = "1024x576"         # @param {type:"string"} -- 1024x576 (~0.6 MP, ~580p); 1280x704 (~720p) fits a bigger card
 QUALITY = "draft"            # @param ["draft", "final"]
 # Renders come out as sampled at this size, on the editor's 32px grid (720p = 1280x720 is refused). Upscale after.
+# PROFILE = which checkpoint family renders the clip. "hyperflow" (the editor's default) renders reference clips
+# on the ref2va 14B in cell 3. Changing it needs that profile's weights, which we do not download.
 PROFILE = "hyperflow"        # @param ["hyperflow", "h3_turbo", "pi_h3", "lightx2v", "h3", "singularity", "singularity_v3", "dasiwa", "dasiwa_turbo", "dasiwa_v5", "eros", "prism", "prism_v3", "sulphur3", "triprism"]
 
 CHARACTER = "/content/character.png"      # @param {type:"string"} -- the character still you want to lipsync
 SONG = "/content/song.mp3"                 # @param {type:"string"} -- the song to lipsync to
-SONG_SECONDS = 15                          # @param {type:"integer"} -- how long the clip runs into the song
-REF_VIDEO = "/content/ref.mp4"             # @param {type:"string"} -- OPTIONAL: leave this blank to skip motion transfer
-REF_VIDEO_SECONDS = 6                       # @param {type:"integer"} -- seconds of REF_VIDEO to transfer (up to 30 s)
+CLIP_SECONDS = 60                          # @param {type:"integer"} -- seconds per clip (0.5–60); cell 6 builds the whole song in pieces of this size. 3+ min song at 60 s = a few clips. Drop it to 30-45 if the T4 struggles
+REF_VIDEO = ""                             # @param {type:"string"} -- OPTIONAL: leave blank to skip motion transfer in cell 7
+REF_VIDEO_SECONDS = 6                     # @param {type:"integer"} -- seconds of REF_VIDEO to transfer (2–30 s / 48–720 frames); cell 7 uses it
 
 import os, subprocess, sys
 ROOT = "/content/ComfyUI"
@@ -157,9 +159,9 @@ free = subprocess.run(["df", "-h", "/content"], capture_output=True, text=True).
 print("Disk free:", free)
 """
 
-code4 = """#@title 4. Bring your files
-#@markdown Drop the character still and the song into this folder via the Files pane (or Drive), or edit the paths in cell 1.
-#@markdown A character still is any PNG, JPEG or WebP; the song can be MP3, FLAC or WAV; an optional reference video (2-30 s, 24 fps) drives motion transfer in cell 7.
+code4 = """#@title 5. Bring your files — once ComfyUI is open
+#@markdown ComfyUI is running now. Drop the character still and the song into the Files pane (or edit the paths in cell 1).
+#@markdown A character still is any PNG, JPEG or WebP; the song can be MP3, FLAC, M4A or WAV; an optional reference video (2-30 s, 24 fps) drives motion transfer in cell 7.
 import os
 
 def require(path, what):
@@ -174,12 +176,15 @@ def require(path, what):
 CHARACTER = require(CHARACTER, "Character still")
 SONG = require(SONG, "Song")
 REF_VIDEO = require(REF_VIDEO, "Reference video") if (REF_VIDEO and os.path.exists(REF_VIDEO)) else None
+
 if not CHARACTER or not SONG:
-    print("Add the character still and the song, then run this cell again. Stopping.")
-    raise SystemExit
+    print("")
+    print("⚠️  No files yet — that is fine. ComfyUI stays up; upload the still and the song in the Files pane")
+    print("   (or fix the paths in cell 1), then re-run this cell or jump straight to cell 6 —")
+    print("   cell 6 stops with a clear message if they are still missing.")
 """
 
-code5 = """#@title 5. Start ComfyUI and open the editor
+code5 = """#@title 4. Start ComfyUI and open the editor
 import os, subprocess, sys, time, urllib.request
 
 if not globals().get("COMFY") or COMFY.poll() is not None:
@@ -202,9 +207,9 @@ from google.colab import output
 output.serve_kernel_port_as_window(8188, path="/h3take/editor")
 """
 
-code6 = """#@title 6. Build the lipsync clip
-#@markdown One clip, one queue, one wait. This cell uploads the still and the song, adds the character to the cast,
-#@markdown creates the clip with the song as its track, and queues it. The picture is generated to the song's slice.
+code6 = """#@title 6. Build the lipsync clips
+#@markdown The song is uploaded first, so its real length is known. This cell then builds one clip per CLIP_SECONDS
+#@markdown slice of the song, each with its own track slice and the character cast in it, and queues them all.
 import json, os, shutil, sys, tempfile, time, urllib.request
 import mimetypes, uuid
 
@@ -245,6 +250,9 @@ def upload(path, file_path, fields=None):
         with urllib.request.urlopen(req, timeout=1800) as response:
             return json.loads(response.read() or b"null")
 
+if not (CHARACTER and os.path.exists(CHARACTER)) or not (SONG and os.path.exists(SONG)):
+    raise SystemExit("Missing files — character still: %s, song: %s. Drop them into the Files pane (or fix the paths in cell 1), then re-run cell 6." % (CHARACTER, SONG))
+
 PROJECT_NAME = "Lipsync_Song"
 created = call("POST", "/projects", {"name": PROJECT_NAME})
 PROJECT = created.get("folder") or PROJECT_NAME
@@ -252,7 +260,10 @@ print("✅ Project:", PROJECT)
 
 print("📤 Uploading the song...")
 song_asset = upload("/project/%s/asset?sound=1" % PROJECT, SONG)
-print("✅ Song:", song_asset.get("file"), song_asset.get("subfolder"))
+song_seconds = float(song_asset.get("seconds") or 0)
+if song_seconds <= 0:
+    raise SystemExit("Song upload returned no seconds — refusing to build blind: %s" % song_asset)
+print("✅ Song:", song_asset.get("file"), song_asset.get("subfolder"), "(%.1f s)" % song_seconds)
 print("📤 Uploading the character still...")
 still_asset = upload("/project/%s/asset" % PROJECT, CHARACTER)
 print("✅ Still:", still_asset.get("file"), still_asset.get("subfolder"))
@@ -265,16 +276,31 @@ ops = [
         "file": still_asset["file"],
         "subfolder": still_asset["subfolder"],
     }},
-    {"op": "add_clip", "as": "lipsync", "fields": {
-        "name": "Lipsync",
-        "action": "The character lipsyncs to the song, speaking clearly in a warm light, the character holds a steady gaze.",
-        "seconds": min(int(SONG_SECONDS), 30),
-        "cast": ["$hero"],
-        "track": {"file": song_asset["file"], "subfolder": song_asset["subfolder"], "from": 0.0},
-    }},
-    {"op": "render", "clip": "$lipsync", "quality": QUALITY},
 ]
-print("🎬 Queuing the clip (this renders in the background)...")
+
+# One clip per CLIP_SECONDS slice of the song. The editor snaps each clip's length to a
+# length H3 can render (5 + 17k frames); the track "from" says which second of the song
+# the clip's first frame wants. The last clip is whatever is left.
+clip_defs = []
+offset = 0.0
+number = 0
+while offset < song_seconds - 0.25:
+    number += 1
+    dur = min(CLIP_SECONDS, song_seconds - offset)
+    clip_defs.append(("lipsync%d" % number, number, dur, offset))
+    offset += dur
+
+for label, number, dur, offset in clip_defs:
+    ops.append({"op": "add_clip", "as": label, "fields": {
+        "name": "Lipsync %d" % number,
+        "action": "The character lipsyncs to the song, speaking clearly in a warm light, the character holds a steady gaze.",
+        "seconds": dur,
+        "cast": ["$hero"],
+        "track": {"file": song_asset["file"], "subfolder": song_asset["subfolder"], "from": offset},
+    }})
+    ops.append({"op": "render", "clip": "$" + label, "quality": QUALITY})
+
+print("🎬 Queuing %d clips from %.1f s of song — renders start in the background" % (len(clip_defs), song_seconds))
 reply = call("POST", "/project/%s/ops" % PROJECT, {"ops": ops}, timeout=3600)
 print(json.dumps(reply, indent=1, ensure_ascii=False)[:3000])
 """
@@ -285,8 +311,15 @@ code7 = """#@title 7. Wait for the render and optionally try a motion-transfer r
 import json, os, time, urllib.request
 
 print("⏳ Waiting for the render queue to empty...")
-reply = call("GET", "/project/%s/wait?timeout=1800" % PROJECT, timeout=1900)
-print(json.dumps(reply, indent=1, ensure_ascii=False)[:2000])
+reply = None
+for _round in range(40):
+    reply = call("GET", "/project/%s/wait?timeout=1800" % PROJECT, timeout=1900)
+    print(json.dumps(reply, indent=1, ensure_ascii=False)[:800])
+    if not reply.get("timed_out"):
+        break
+    print("... still rendering, waiting another round ...")
+else:
+    print("⚠️  Still rendering after ~20 h of waits — interrupt and re-run this cell later.")
 
 project = call("GET", "/project/%s" % PROJECT)
 clips = project.get("clips") or []
@@ -301,10 +334,17 @@ if REF_VIDEO and os.path.exists(REF_VIDEO):
     ref_asset = upload("/project/%s/import" % PROJECT, REF_VIDEO, {"name": "Ref video"})
     print("📤 Imported the ref video:", ref_asset)
     ref_clip_id = ref_asset.get("clip")
+    ref_frames_available = ref_asset.get("frames") or 0
     if not ref_clip_id:
         raise SystemExit("Import failed: %s" % ref_asset)
+    ref_seconds = min(max(int(REF_VIDEO_SECONDS or 0), 2), 30)
+    ref_frames = int(ref_seconds * 24)
+    if ref_frames_available:
+        ref_frames = min(ref_frames, ref_frames_available)
+    print("  · transferring %d frames (%.1f s) from %d available (in=0, out=%d)" % (ref_frames, ref_frames / 24.0, ref_frames_available, ref_frames))
     motion_ops = [
-        {"op": "add_motion_transfer", "clip": ref_clip_id, "motion": {"cast": "$hero"}, "action": "", "name": "Motion transfer", "as": "motion"},
+        {"op": "add_motion_transfer", "clip": ref_clip_id, "motion": {"cast": "$hero"}, "action": "", "name": "Motion transfer", "as": "motion",
+         "in": 0, "out": ref_frames},
         {"op": "render", "clip": "$motion", "quality": QUALITY},
     ]
     print("🎬 Queuing motion transfer...")
@@ -348,8 +388,8 @@ md_cell(md0)
 code_cell(code1)
 code_cell(code2)
 code_cell(code3)
-code_cell(code4)
 code_cell(code5)
+code_cell(code4)
 code_cell(code6)
 code_cell(code7)
 code_cell(code8)
