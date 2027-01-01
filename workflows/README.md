@@ -54,12 +54,18 @@ dropdown, and the button shows the uploaded file.
 
 All four are what this canvas actually loads (sizes per Hugging Face HEAD reads):
 
-- `models/text_encoders/qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors` — 15.7 GB
+- `models/text_encoders/qwen3vl_4b_int8_convrot.safetensors` — 4.9 GB
+- `models/clip_projections/mmh3-4b-ClipProj-v3.1.safetensors` — 26 MB
 - `models/vae/minimax_h3_video_vae_fp16.safetensors` — 5.2 GB
 - `models/vae/minimax_h3_audio_vae_fp32.safetensors` — 0.6 GB
-- `models/diffusion_models/hyperflow/minimax_h3_ref2va_hyperflow_flash_14b-int8_convrot.safetensors` — 16.4 GB
+- `models/diffusion_models/minimax_h3_ref2va_hyperflow_flash_14b-Q3_K_M.gguf` — 7.4 GB
 
-Total ~38 GB. fl2va, the latent upscaler and taeh3 are NOT needed here.
+Total ~18 GB. fl2va, the latent upscaler and taeh3 are NOT needed here.
+
+GGUF because the pack's own docs say INT8 needs a 24 GB+ card; this is the
+T4/16 GB path (4B encoder + projection too). For a 24 GB+ card, use the 32B
+encoder + `text_encoder`/`text_projection` unset and the INT8 file under
+`models/diffusion_models/hyperflow/`.
 
 - 24 fps reference clips, 2–15 seconds.
 

@@ -39,7 +39,7 @@ def assert_input(n, index, expected_name):
 # -- 1. HyperFlow loader: reference (ref2va) model
 loader = node(1)
 assert_input(loader, 0, "unet_name")
-loader["widgets_values"][0] = "hyperflow/minimax_h3_ref2va_hyperflow_flash_14b-int8_convrot.safetensors"
+loader["widgets_values"][0] = "minimax_h3_ref2va_hyperflow_flash_14b-Q3_K_M.gguf"
 loader["widgets_values_named"]["unet_name"] = loader["widgets_values"][0]
 
 # -- 2. H3Take widgets
@@ -189,7 +189,7 @@ note["widgets_values"][0] = (
     "3. **Load Video** — upload your reference clip (2–15 s, 24 fps). Its frames go to **ref_video_0**, its sound to **ref_video_audio_0**.\n"
     "4. **H3 Take** — write the shot, keep checkpoint on **ref2va** (references need it), and press **Run**.\n"
     "   Defaults render at 1024×576 (~0.6 MP, ~580p) — upscale after, as you planned. 720p (1280×720) is refused by the editor's 32px grid; 1280×704 is the nearest.\n\n"
-    "The model is HyperFlow H3 14B INT8 (ref2va). All three uploads are auto-attached buttons on the canvas — drop, paste, or press the button. The saved video starts with the held frames; trim them off, or place extensions on your timeline in **H3 Editor**."
+    "The model is HyperFlow H3 14B Q3_K_M GGUF (ref2va). All three uploads are auto-attached buttons on the canvas — drop, paste, or press the button. The saved video starts with the held frames; trim them off, or place extensions on your timeline in **H3 Editor**."
 )
 note["widgets_values_named"]["text"] = note["widgets_values"][0]
 

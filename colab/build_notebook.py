@@ -23,18 +23,19 @@ md0 = """<div style='text-align: center; padding: 30px; background: linear-gradi
 2. **One shot, one look.** A look change in the middle of a shot carries the old clothes with it; start a new clip at the change. Aim for 5–10 seconds per clip — the pack renders 0.5–60 s clips and snaps them to renderable lengths.
 3. **The prompt describes motion, not the picture.** The already-rendered still carries the scene; the action must change something. A picture-only prompt makes the model invent a story in whatever it invents.
 4. **Match the song.** The lipsynced picture is the song's rhythm: the editor queues a clip per slice of the song, at your chosen size. 1280×704 is the nearest ~720p the editor's 32px grid allows (1280×720 is refused); the draft here renders 1024×576 so it fits a T4. Upscale the finished cuts afterwards, as you planned.
-5. **The small encoder for a tight card.** When the 32B text encoder does not fit a T4, `SMALL_ENCODER = True` (step 1) pulls a 4B encoder plus the 26 MB projection instead — the pack documents this for exactly that case. It knows less: named people and speech in other languages suffer. English, one character, clean prompts — it works. Listen to every line it speaks.
-6. **A good cut is a good cut.** Keep the audio window tight to the render — a matched-length song means the video and the sound start at the same time; whatever clips are left after the render can sit in the Files pane for the final cut in your editor.
+5. **The checkpoint is a GGUF.** A T4 (16 GB) cannot hold the pack's INT8 checkpoint (16.4 GB) — the pack says INT8 is for 24 GB+ cards. This notebook downloads the GGUF Q3_K_M (7.4 GB) instead. Smaller means some detail gives up; check the face and the audio before you keep a take.
+6. **The small encoder for a tight card.** When the 32B text encoder does not fit a T4, `SMALL_ENCODER = True` (step 1) pulls a 4B encoder plus the 26 MB projection instead — the pack documents this for exactly that case. It knows less: named people and speech in other languages suffer. English, one character, clean prompts — it works. Listen to every line it speaks.
+7. **A good cut is a good cut.** Keep the audio window tight to the render — a matched-length song means the video and the sound start at the same time; whatever clips are left after the render can sit in the Files pane for the final cut in your editor.
 
 The example: drop your character portrait in the Files pane, drop your song into the same folder, set the paths in **Step 1**, and run top to bottom. The song is built into one clip per **CLIP_SECONDS** (60 by default), queued one by one, and the result is packed and downloaded at the end.
 """
 
 code1 = """#@title 📦 Step 1: Settings — the paths you will point at
 #@markdown Pick the GPU runtime (Runtime, Change runtime type) before anything else, then run this cell.
-MODELS_ON_DRIVE = False      # @param {type:"boolean"} -- opt-in only: keep a Drive cache copy. Plain /content works for a 27-38 GB set on a 112 GB runtime
+MODELS_ON_DRIVE = False      # @param {type:"boolean"} -- opt-in only: keep a Drive cache copy. Plain /content works for an ~18 GB set on a 112 GB runtime
 COMFYUI_REF = "v0.45.0"      # @param {type:"string"}
 EDITOR_REF = "fb1deb5"      # @param {type:"string"} -- H3 Editor 0.21.0, pinned
-SMALL_ENCODER = True       # @param {type:"boolean"} -- True on a T4: the 4B encoder + 26 MB projection (~4.5 GB) instead of the 32B (15.7 GB). The pack says to use it only when the 32B does not fit; it knows less — speech and named people suffer most
+SMALL_ENCODER = True       # @param {type:"boolean"} -- True on a T4: the 4B encoder + 26 MB projection (~4.9 GB) instead of the 32B (15.7 GB). The pack says to use it only when the 32B does not fit; it knows less — speech and named people suffer most
 RENDER_SIZE = "1024x576"   # @param {type:"string"} -- 1024x576 (~0.6 MP, ~580p); 1280x704 (~720p) fits a bigger card. 1280x720 is refused by the editor's 32px grid
 QUALITY = "draft"            # @param ["draft", "final"]
 PROFILE = "hyperflow"        # @param ["hyperflow", "h3_turbo", "pi_h3", "lightx2v", "h3", "singularity", "singularity_v3", "dasiwa", "dasiwa_turbo", "dasiwa_v5", "eros", "prism", "prism_v3", "sulphur3", "triprism"]
@@ -95,71 +96,71 @@ print("ComfyUI", said("git", "-C", ROOT, "describe", "--tags", "--always"), "| H
 """
 
 code3 = """#@title 📦 Step 3: Get the models — only what this notebook needs
-#@markdown Models land in /content — your runtime's own disk. A 27-38 GB set fits comfortably on a 112 GB runtime. A restart
+#@markdown Models land in /content — your runtime's own disk. A ~19 GB set fits comfortably on a 112 GB runtime. A restart
 #@markdown loses them and re-downloads. If you set MODELS_ON_DRIVE = True, a Drive cache is kept instead. The live line redraws and shows bytes on disk.
+# Each entry: (repo, file in the repo, ComfyUI folder under models/, label)
+# The checkpoint is the GGUF Q8_0-class file, not the INT8 safetensors: the pack
+# itself recommends INT8 only on 24 GB+ cards. On a T4 (16 GB) the GGUF is the
+# supported file. Q3_K_M is the smallest quantization (7.4 GB).
+GGUF_FILE = "minimax_h3_ref2va_hyperflow_flash_14b-Q3_K_M.gguf"
 if SMALL_ENCODER:
     # The 4B encoder + 26 MB projection, instead of the 32B (~15.7 GB). The pack's own docs say to use this only
     # when the 32B does not fit; it knows less (named people, speech in other languages). It needs a project set
     # with text_encoder + text_projection — Step 5 does it.
     MODELS = [
-        ("Comfy-Org/Krea-2", "qwen3vl_4b_int8_convrot.safetensors", "text_encoders"),
-        ("NicoLab28/ClipProj-MiniMax-H3", "mmh3-4b-ClipProj-v3.1.safetensors", "clip_projections"),
-        ("Comfy-Org/MiniMax-H3", "minimax_h3_video_vae_fp16.safetensors", "vae"),
-        ("Comfy-Org/MiniMax-H3", "minimax_h3_audio_vae_fp32.safetensors", "vae"),
-        ("VideoRebirthAI/hyperflow-h3-flash", "minimax_h3_ref2va_hyperflow_flash_14b-int8_convrot.safetensors", "diffusion_models/hyperflow"),
+        ("Comfy-Org/Krea-2", "text_encoders/qwen3vl_4b_int8_convrot.safetensors", "text_encoders", "4B encoder (4.9 GB)"),
+        ("NicoLab28/ClipProj-MiniMax-H3", "mmh3-4b-ClipProj-v3.1.safetensors", "clip_projections", "projection (26 MB)"),
+        ("Comfy-Org/MiniMax-H3", "vae/minimax_h3_video_vae_fp16.safetensors", "vae", "video VAE (5.2 GB)"),
+        ("Comfy-Org/MiniMax-H3", "vae/minimax_h3_audio_vae_fp32.safetensors", "vae", "audio VAE (0.6 GB)"),
+        ("VideoRebirthAI/hyperflow-h3-flash", "ref2va_gguf/minimax_h3_ref2va_hyperflow_flash_14b-Q3_K_M.gguf", "diffusion_models", "HyperFlow 14B GGUF Q3_K_M (7.4 GB)"),
     ]
 else:
     # The 32B encoder (15.7 GB) — the full-strength path, needs a card that can hold it.
     MODELS = [
-        ("Comfy-Org/MiniMax-H3", "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors", "text_encoders"),
-        ("Comfy-Org/MiniMax-H3", "minimax_h3_video_vae_fp16.safetensors", "vae"),
-        ("Comfy-Org/MiniMax-H3", "minimax_h3_audio_vae_fp32.safetensors", "vae"),
-        ("VideoRebirthAI/hyperflow-h3-flash", "minimax_h3_ref2va_hyperflow_flash_14b-int8_convrot.safetensors", "diffusion_models/hyperflow"),
+        ("Comfy-Org/MiniMax-H3", "text_encoders/qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors", "text_encoders", "32B encoder (15.7 GB)"),
+        ("Comfy-Org/MiniMax-H3", "vae/minimax_h3_video_vae_fp16.safetensors", "vae", "video VAE (5.2 GB)"),
+        ("Comfy-Org/MiniMax-H3", "vae/minimax_h3_audio_vae_fp32.safetensors", "vae", "audio VAE (0.6 GB)"),
+        ("VideoRebirthAI/hyperflow-h3-flash", "ref2va_gguf/minimax_h3_ref2va_hyperflow_flash_14b-Q3_K_M.gguf", "diffusion_models", "HyperFlow 14B GGUF Q3_K_M (7.4 GB)"),
     ]
 import os, shutil, subprocess, sys, time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 os.environ["HF_HUB_ENABLE_HF_TRANSFER"] = "1"
-from huggingface_hub import HfApi, hf_hub_download
+from huggingface_hub import hf_hub_download
 
 if MODELS_ON_DRIVE and not os.path.isdir("/content/drive/MyDrive"):
     from google.colab import drive
     drive.mount("/content/drive")
 
-listed = {}
-def resolve(repo):
-    if repo not in listed:
-        listed[repo] = HfApi().list_repo_files(repo)
-    return listed[repo]
-
-def download(repo, name, folder):
+def download(repo, repo_path, folder, label):
+    name = repo_path.split("/")[-1]
     target = os.path.join(ROOT, "models", folder, name)
     os.makedirs(os.path.dirname(target), exist_ok=True)
     if os.path.exists(target):
-        return name, "have", 0.0
+        return label, "have", 0.0
     kept = os.path.join(DRIVE_CACHE, folder, name)
     if MODELS_ON_DRIVE and os.path.exists(kept):
         shutil.copyfile(kept, target)
-        return name, "from Drive", 0.0
-    inside = next((f for f in resolve(repo) if f.split("/")[-1] == name), None)
-    if not inside:
-        return name, "NOT FOUND", 0.0
+        return label, "from Drive", 0.0
     began = time.time()
-    got = hf_hub_download(repo, inside, local_dir=os.path.join(ROOT, "_hf"))
+    try:
+        got = hf_hub_download(repo, repo_path, local_dir=os.path.join(ROOT, "_hf"))
+    except Exception as e:
+        return label, "NOT FOUND (%s)" % e, 0.0
     shutil.copyfile(got, target)
     if MODELS_ON_DRIVE:
         # Persist back to Drive — the next session skips the download entirely.
         os.makedirs(os.path.dirname(kept), exist_ok=True)
         shutil.copyfile(target, kept)
-    return name, "downloaded", time.time() - began
+    return label, "downloaded", time.time() - began
 
 print("Starting downloads...")
 with ThreadPoolExecutor(max_workers=4) as pool:
-    futures = [pool.submit(download, repo, name, folder) for repo, name, folder in MODELS]
+    futures = [pool.submit(download, repo, repo_path, folder, label) for repo, repo_path, folder, label in MODELS]
     while not all(f.done() for f in futures):
         time.sleep(0.4)
         total = 0
-        for target in [os.path.join(ROOT, "models", folder, name) for repo, name, folder in MODELS]:
+        for target in [os.path.join(ROOT, "models", folder, repo_path.split("/")[-1]) for repo, repo_path, folder, label in MODELS]:
             if os.path.exists(target):
                 total += Path(target).stat().st_size
         for partial in Path(os.path.join(ROOT, "_hf")).rglob("*"):
@@ -168,14 +169,14 @@ with ThreadPoolExecutor(max_workers=4) as pool:
         print("\\r📥 %.1f GB on disk" % (total / 1e9), end="", flush=True)
 print()
 for f in futures:
-    name, state, seconds = f.result()
-    print("  %s — %s%s" % (name, state, " (%.0f s)" % seconds if seconds else ""))
+    label, state, seconds = f.result()
+    print("  %s — %s%s" % (label, state, " (%.0f s)" % seconds if seconds else ""))
 free = subprocess.run(["df", "-h", "/content"], capture_output=True, text=True).stdout.splitlines()[-1].split()[-2]
 print("Disk free (/content):", free)
 if MODELS_ON_DRIVE:
     kept_total = 0
-    for repo, name, folder in MODELS:
-        kept = os.path.join(DRIVE_CACHE, folder, name)
+    for repo, repo_path, folder, label in MODELS:
+        kept = os.path.join(DRIVE_CACHE, folder, repo_path.split("/")[-1])
         if os.path.exists(kept):
             kept_total += Path(kept).stat().st_size
     print("Drive cache (persistent): %.1f GB" % (kept_total / 1e9))
@@ -373,9 +374,9 @@ print("✅ The project is on the Files pane. Carry it home to your own ComfyUI's
 
 md8 = """## Notes
 
-- **Finals need more GPU.** A draft is small and fast. If a final fails for memory, set the project's **Final size** to Large in the editor's Project tab, or reduce the size for the clip.
-- **Restart loses the models** — /content is ephemeral; a new session re-downloads (~27 GB 4B path / ~38 GB 32B path). OPT-IN via `MODELS_ON_DRIVE = True` keeps a Drive cache.
-- **The small encoder (4B) is the T4 path.** With `SMALL_ENCODER = True` (the default here), Step 5 asks the project for the 4B encoder and the 26 MB projection — about 4.5 GB instead of 15.7 GB. The pack warns it knows less: named people and speech in languages other than English suffer most. For a fully English line with one character it holds up; listen to every spoken line. Set `SMALL_ENCODER = False` and the 32B in Step 3 is used instead — you need a card that can hold it.
+- **The checkpoint is the GGUF Q3_K_M.** The pack says INT8 needs a 24 GB+ card; on a T4 (16 GB) the 14B GGUF at 7.4 GB is the supported file. It gives up some detail — listen to the audio, and check the face close-up before you keep a take.
+- **Restart loses the models** — /content is ephemeral; a new session re-downloads (~18 GB 4B path / ~28 GB 32B path; the GGUF checkpoint is 7.4 GB). OPT-IN via `MODELS_ON_DRIVE = True` keeps a Drive cache.
+- **The small encoder (4B) is the T4 path.** With `SMALL_ENCODER = True` (the default here), Step 5 asks the project for the 4B encoder and the 26 MB projection — about 4.9 GB instead of 15.7 GB. The pack warns it knows less: named people and speech in languages other than English suffer most. For a fully English line with one character it holds up; listen to every spoken line. Set `SMALL_ENCODER = False` and the 32B in Step 3 is used instead — you need a card that can hold it.
 - **Character sheet.** The still is one picture of the face, not a sheet. If you can, give the cast 3–8 pictures cropped tight — face and head from a few angles (front, three-quarter, side), no fixed outfit in any of them. Tight crops hold the face. One or two pictures per look, cropped below the chin, and never a face in the look picture.
 - **Ref-video (optional).** Bring a reference video into the Files pane, set `REF_VIDEO` in Step 1, and Step 6 queues a motion-transfer clip. The source footage stays untouched — motion transfer adds a new take next to it. See `docs/motion-transfer.md` in the pack for the modes (replace, new scene, pose choreography) and models.
 - **Logs.** ComfyUI writes to `/content/comfyui.log`. `!tail -50 /content/comfyui.log` shows the end of it.
