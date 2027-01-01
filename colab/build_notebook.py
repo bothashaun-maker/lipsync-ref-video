@@ -19,8 +19,8 @@ clip whose picture is generated to your song's slice. The same editor also
 carries ref-video motion transfer, so a reference clip can drive a new scene.
 
 **The example:** drop your character portrait in the Files pane, drop your song
-into the same folder, set the paths in cell 1, and run top to bottom. One
-clip is queued automatically and the result can be packed and downloaded.
+into the same folder, set the paths in cell 1, and run top to bottom. The song is built into one clip per
+CLIP_SECONDS (60 by default), queued one by one, and the result is packed and downloaded at the end.
 
 **Before you run:** pick a GPU runtime (Runtime, Change runtime type). The pinned
 runtime is a **T4** — the same as the two reference notebooks this is built on. A
@@ -55,8 +55,14 @@ import os, subprocess, sys
 ROOT = "/content/ComfyUI"
 PACK = ROOT + "/custom_nodes/comfyui-h3-editor"
 DRIVE_CACHE = "/content/drive/MyDrive/h3-editor-models"
-print("GPU:", subprocess.run(["nvidia-smi", "--query-gpu=name,memory.total", "--format=csv,noheader"], capture_output=True, text=True).stdout.strip()
-      or "No GPU — pick a GPU runtime first (Runtime, Change runtime type).")
+def gpu_line():
+    try:
+        out = subprocess.run(["nvidia-smi", "--query-gpu=name,memory.total", "--format=csv,noheader"],
+                           capture_output=True, text=True, timeout=20)
+        return out.stdout.strip() or "No GPU — pick a GPU runtime first (Runtime, Change runtime type)."
+    except Exception:
+        return "No GPU — pick a GPU runtime first (Runtime, Change runtime type)."
+print("GPU:", gpu_line())
 print("Character:", CHARACTER, "exists" if os.path.exists(CHARACTER) else "(missing — drop it into the Files pane in this folder)")
 print("Song:      ", SONG, "exists" if os.path.exists(SONG) else "(missing — drop the song into the Files pane in this folder)")
 print("Ref video: ", REF_VIDEO, "exists" if os.path.exists(REF_VIDEO) else "(not needed — cell 6 will be skipped)")
@@ -318,6 +324,9 @@ for c in clips:
         print("  ·", c.get("name"), "— take", active.get("quality"), "—", active.get("file"))
 
 if REF_VIDEO and os.path.exists(REF_VIDEO):
+    hero_id = next((c.get("id") for c in (project.get("cast") or []) if c.get("name") == "Hero"), None) or (project.get("cast") or [{}])[0].get("id")
+    if not hero_id:
+        raise SystemExit("No cast member found in this project — the lipsync build did not run, or the cast was removed.")
     print("\\n🎬 Ref-video motion transfer (optional)...")
     ref_asset = upload("/project/%s/import" % PROJECT, REF_VIDEO, {"name": "Ref video"})
     print("📤 Imported the ref video:", ref_asset)
@@ -331,7 +340,7 @@ if REF_VIDEO and os.path.exists(REF_VIDEO):
         ref_frames = min(ref_frames, ref_frames_available)
     print("  · transferring %d frames (%.1f s) from %d available (in=0, out=%d)" % (ref_frames, ref_frames / 24.0, ref_frames_available, ref_frames))
     motion_ops = [
-        {"op": "add_motion_transfer", "clip": ref_clip_id, "motion": {"cast": "$hero"}, "action": "", "name": "Motion transfer", "as": "motion",
+        {"op": "add_motion_transfer", "clip": ref_clip_id, "motion": {"cast": hero_id}, "action": "", "name": "Motion transfer", "as": "motion",
          "in": 0, "out": ref_frames},
         {"op": "render", "clip": "$motion", "quality": QUALITY},
     ]
