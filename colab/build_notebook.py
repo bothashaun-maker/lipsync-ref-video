@@ -31,7 +31,7 @@ The example: drop your character portrait in the Files pane, drop your song into
 
 code1 = """#@title 📦 Step 1: Settings — the paths you will point at
 #@markdown Pick the GPU runtime (Runtime, Change runtime type) before anything else, then run this cell.
-MODELS_ON_DRIVE = True       # @param {type:"boolean"} -- models on Drive (persistent, survives restarts). Free-tier Colab keeps only ~40-50 GB usable in /content; the Drive cache is ~9-38 GB once per session
+MODELS_ON_DRIVE = False      # @param {type:"boolean"} -- opt-in only: keep a Drive cache copy. Plain /content works for a 27-38 GB set on a 112 GB runtime
 COMFYUI_REF = "v0.45.0"      # @param {type:"string"}
 EDITOR_REF = "fb1deb5"      # @param {type:"string"} -- H3 Editor 0.21.0, pinned
 SMALL_ENCODER = True       # @param {type:"boolean"} -- True on a T4: the 4B encoder + 26 MB projection (~4.5 GB) instead of the 32B (15.7 GB). The pack says to use it only when the 32B does not fit; it knows less — speech and named people suffer most
@@ -95,8 +95,8 @@ print("ComfyUI", said("git", "-C", ROOT, "describe", "--tags", "--always"), "| H
 """
 
 code3 = """#@title 📦 Step 3: Get the models — only what this notebook needs
-#@markdown Models land in /content (local disk, fast). With MODELS_ON_DRIVE they also persist to your Drive cache,
-#@markdown so a re-run or a new session skips the download. The ⏳ line redraws with \\r and shows bytes on disk, so it never lies.
+#@markdown Models land in /content — your runtime's own disk. A 27-38 GB set fits comfortably on a 112 GB runtime. A restart
+#@markdown loses them and re-downloads. If you set MODELS_ON_DRIVE = True, a Drive cache is kept instead. The live line redraws and shows bytes on disk.
 if SMALL_ENCODER:
     # The 4B encoder + 26 MB projection, instead of the 32B (~15.7 GB). The pack's own docs say to use this only
     # when the 32B does not fit; it knows less (named people, speech in other languages). It needs a project set
@@ -374,6 +374,7 @@ print("✅ The project is on the Files pane. Carry it home to your own ComfyUI's
 md8 = """## Notes
 
 - **Finals need more GPU.** A draft is small and fast. If a final fails for memory, set the project's **Final size** to Large in the editor's Project tab, or reduce the size for the clip.
+- **Restart loses the models** — /content is ephemeral; a new session re-downloads (~27 GB 4B path / ~38 GB 32B path). OPT-IN via `MODELS_ON_DRIVE = True` keeps a Drive cache.
 - **The small encoder (4B) is the T4 path.** With `SMALL_ENCODER = True` (the default here), Step 5 asks the project for the 4B encoder and the 26 MB projection — about 4.5 GB instead of 15.7 GB. The pack warns it knows less: named people and speech in languages other than English suffer most. For a fully English line with one character it holds up; listen to every spoken line. Set `SMALL_ENCODER = False` and the 32B in Step 3 is used instead — you need a card that can hold it.
 - **Character sheet.** The still is one picture of the face, not a sheet. If you can, give the cast 3–8 pictures cropped tight — face and head from a few angles (front, three-quarter, side), no fixed outfit in any of them. Tight crops hold the face. One or two pictures per look, cropped below the chin, and never a face in the look picture.
 - **Ref-video (optional).** Bring a reference video into the Files pane, set `REF_VIDEO` in Step 1, and Step 6 queues a motion-transfer clip. The source footage stays untouched — motion transfer adds a new take next to it. See `docs/motion-transfer.md` in the pack for the modes (replace, new scene, pose choreography) and models.
