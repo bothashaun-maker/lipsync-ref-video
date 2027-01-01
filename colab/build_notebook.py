@@ -47,9 +47,9 @@ PROFILE = "hyperflow"        # @param ["hyperflow", "h3_turbo", "pi_h3", "lightx
 
 CHARACTER = "/content/character.png"      # @param {type:"string"} -- the character still you want to lipsync
 SONG = "/content/song.mp3"                 # @param {type:"string"} -- the song to lipsync to
-CLIP_SECONDS = 60                          # @param {type:"integer"} -- seconds per clip (0.5–60); cell 6 builds the whole song in pieces of this size. 3+ min song at 60 s = a few clips. Drop it to 30-45 if the T4 struggles
-REF_VIDEO = ""                             # @param {type:"string"} -- OPTIONAL: leave blank to skip motion transfer in cell 7
-REF_VIDEO_SECONDS = 6                     # @param {type:"integer"} -- seconds of REF_VIDEO to transfer (2–30 s / 48–720 frames); cell 7 uses it
+CLIP_SECONDS = 60                          # @param {type:"integer"} -- seconds per clip (0.5–60); cell 5 builds the whole song in pieces of this size. 3+ min song at 60 s = a few clips. Drop it to 30-45 if the T4 struggles
+REF_VIDEO = ""                             # @param {type:"string"} -- OPTIONAL: leave blank to skip motion transfer in cell 6
+REF_VIDEO_SECONDS = 6                     # @param {type:"integer"} -- seconds of REF_VIDEO to transfer (2–30 s / 48–720 frames); cell 6 uses it
 
 import os, subprocess, sys
 ROOT = "/content/ComfyUI"
@@ -59,7 +59,7 @@ print("GPU:", subprocess.run(["nvidia-smi", "--query-gpu=name,memory.total", "--
       or "No GPU — pick a GPU runtime first (Runtime, Change runtime type).")
 print("Character:", CHARACTER, "exists" if os.path.exists(CHARACTER) else "(missing — drop it into the Files pane in this folder)")
 print("Song:      ", SONG, "exists" if os.path.exists(SONG) else "(missing — drop the song into the Files pane in this folder)")
-print("Ref video: ", REF_VIDEO, "exists" if os.path.exists(REF_VIDEO) else "(not needed — cell 7 will be skipped)")
+print("Ref video: ", REF_VIDEO, "exists" if os.path.exists(REF_VIDEO) else "(not needed — cell 6 will be skipped)")
 """
 
 code2 = """#@title 2. Install ComfyUI and H3 Editor (pinned)
@@ -171,31 +171,6 @@ if MODELS_ON_DRIVE:
     print("Drive cache (persistent): %.1f GB" % (kept_total / 1e9))
 """
 
-code4 = """#@title 5. Bring your files — once ComfyUI is open
-#@markdown ComfyUI is running now. Drop the character still and the song into the Files pane (or edit the paths in cell 1).
-#@markdown A character still is any PNG, JPEG or WebP; the song can be MP3, FLAC, M4A or WAV; an optional reference video (2-30 s, 24 fps) drives motion transfer in cell 7.
-import os
-
-def require(path, what):
-    if not path:
-        return None
-    if not os.path.exists(path):
-        print("❌ %s not found at %s — drop it into the Files pane and re-run this cell." % (what, path))
-        return None
-    print("✅ %s: %s (%.1f MB)" % (what, os.path.basename(path), os.path.getsize(path) / 1e6))
-    return path
-
-CHARACTER = require(CHARACTER, "Character still")
-SONG = require(SONG, "Song")
-REF_VIDEO = require(REF_VIDEO, "Reference video") if (REF_VIDEO and os.path.exists(REF_VIDEO)) else None
-
-if not CHARACTER or not SONG:
-    print("")
-    print("⚠️  No files yet — that is fine. ComfyUI stays up; upload the still and the song in the Files pane")
-    print("   (or fix the paths in cell 1), then re-run this cell or jump straight to cell 6 —")
-    print("   cell 6 stops with a clear message if they are still missing.")
-"""
-
 code5 = """#@title 4. Start ComfyUI and open the editor
 import os, subprocess, sys, time, urllib.request
 
@@ -219,8 +194,9 @@ from google.colab import output
 output.serve_kernel_port_as_window(8188, path="/h3take/editor")
 """
 
-code6 = """#@title 6. Build the lipsync clips
-#@markdown The song is uploaded first, so its real length is known. This cell then builds one clip per CLIP_SECONDS
+code6 = """#@title 5. Build the lipsync clips
+#@markdown Upload the character still and the song into the Files pane (or fix the paths in cell 1) before running this cell.
+#@markdown The song is uploaded first here, so its real length is known. This cell then builds one clip per CLIP_SECONDS
 #@markdown slice of the song, each with its own track slice and the character cast in it, and queues them all.
 import json, os, shutil, sys, tempfile, time, urllib.request
 import mimetypes, uuid
@@ -263,7 +239,7 @@ def upload(path, file_path, fields=None):
             return json.loads(response.read() or b"null")
 
 if not (CHARACTER and os.path.exists(CHARACTER)) or not (SONG and os.path.exists(SONG)):
-    raise SystemExit("Missing files — character still: %s, song: %s. Drop them into the Files pane (or fix the paths in cell 1), then re-run cell 6." % (CHARACTER, SONG))
+    raise SystemExit("Missing files — character still: %s, song: %s. Drop them into the Files pane (or fix the paths in cell 1), then re-run the cell." % (CHARACTER, SONG))
 
 PROJECT_NAME = "Lipsync_Song"
 created = call("POST", "/projects", {"name": PROJECT_NAME})
@@ -317,7 +293,7 @@ reply = call("POST", "/project/%s/ops" % PROJECT, {"ops": ops}, timeout=3600)
 print(json.dumps(reply, indent=1, ensure_ascii=False)[:3000])
 """
 
-code7 = """#@title 7. Wait for the render and optionally try a motion-transfer ref-video
+code7 = """#@title 6. Wait for the render and optionally try a motion-transfer ref-video
 #@markdown The wait blocks until nothing in the project is rendering. Then, if a reference video is present,
 #@markdown a motion-transfer clip is queued next to the source footage (keeping the original untouched).
 import json, os, time, urllib.request
@@ -366,7 +342,7 @@ else:
     print("\\n⏭️  No reference video — skipping motion transfer. Drop a video in the Files pane and re-run.")
 """
 
-code8 = """#@title 8. Pack the project for download
+code8 = """#@title 7. Pack the project for download
 #@markdown Packs the project, with every take, into one file you can download from the Files pane.
 import os, tarfile
 packed = "/content/%s_from_colab.tar" % PROJECT
@@ -379,9 +355,9 @@ print("✅ The project is on the Files pane. Carry it home to your own ComfyUI's
 md9 = """## Notes
 
 - **Finals need more GPU.** A draft is small and fast. If a final fails for memory, set the project's **Final size** to Large in the editor's Project tab, or reduce the size for the clip.
-- **Ref-video (optional).** Bring a reference video into the Files pane, set `REF_VIDEO` in cell 1, and cell 7 queues a motion-transfer clip. The source footage stays untouched — motion transfer adds a new take next to it. See `docs/motion-transfer.md` in the pack for the modes (replace, new scene, pose choreography) and models.
+- **Ref-video (optional).** Bring a reference video into the Files pane, set `REF_VIDEO` in cell 1, and cell 6 queues a motion-transfer clip. The source footage stays untouched — motion transfer adds a new take next to it. See `docs/motion-transfer.md` in the pack for the modes (replace, new scene, pose choreography) and models.
 - **Logs.** ComfyUI writes to `/content/comfyui.log`. `!tail -50 /content/comfyui.log` shows the end of it.
-- **The editor link** from step 5 works only in your own browser, signed in to this Colab. Nothing is exposed publicly.
+- **The editor link** from step 4 works only in your own browser, signed in to this Colab. Nothing is exposed publicly.
 - **VFX clips render in the browser** — the editor page renders what the page says, so the editor must be open.
 - **The character is reference, not a frame it must hit.** The still is used as cast; H3 may still vary the composition. Keep the still's lighting and outfit consistent with the song's world.
 """
@@ -401,7 +377,6 @@ code_cell(code1)
 code_cell(code2)
 code_cell(code3)
 code_cell(code5)
-code_cell(code4)
 code_cell(code6)
 code_cell(code7)
 code_cell(code8)
