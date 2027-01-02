@@ -232,11 +232,13 @@ for _ in range(180):
         time.sleep(2)
 else:
     raise SystemExit("ComfyUI did not answer in six minutes. See /content/comfyui.log")
-print("✅ ComfyUI is up. The editor opens in a new tab, for you alone:")
+print("✅ ComfyUI is up. The ComfyUI page opens in a new tab — the editor is a sidebar tab in it.")
 from google.colab import output
-output.serve_kernel_port_as_window(8188, path="/h3take/editor")
+output.serve_kernel_port_as_window(8188)
 
 print("")
+print("Open the editor: in the new tab, click H3 Editor in the sidebar (or the Open H3 Editor menu item).")
+print("The editor is NOT a standalone page — it loads inside the ComfyUI window.")
 print("=" * 78)
 print("MODEL SELECTION — the notebook downloads files, the editor picks what renders.")
 print("=" * 78)
@@ -291,7 +293,7 @@ if PUBLIC_LINK:
 
         def open_tunnel(protocol):
             state = {"url": None, "registered": False, "log": []}
-            cmd = [binary, "tunnel", "--url", "http://127.0.0.1:%d" % port, "--no-autoupdate"] + (["--protocol", protocol] if protocol else [])
+            cmd = [binary, "tunnel", "--url", "http://127.0.0.1:%d" % port, "--no-autoupdate"] + (["--protocol", protocol] if protocol else [])  # root page serves ComfyUI; the editor is the sidebar tab
             proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
 
             def read():
