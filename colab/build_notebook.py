@@ -94,6 +94,30 @@ for attempt in range(1, 4):
         print("⚠️  Install failed (attempt %d of 3) — retrying in 4 s" % attempt)
         import time; time.sleep(4)
 print("ComfyUI", said("git", "-C", ROOT, "describe", "--tags", "--always"), "| H3 Editor", said("git", "-C", PACK, "log", "-1", "--format=%h"))
+
+# The pip install above can leave torch without CUDA support (a CPU build sneaks in if the
+# default index wins). Verify and repair — the way the ACE notebook does. Driver is
+# probed first so the right CUDA build is pulled.
+def _torch_check():
+    import torch
+    print("torch: %s | torch cuda build: %s" % (torch.__version__, torch.version.cuda))
+    return torch.cuda.is_available()
+
+try:
+    out = subprocess.run(["nvidia-smi", "--query-gpu=driver_version", "--format=csv,noheader"],
+                        capture_output=True, text=True, timeout=20).stdout.strip()
+    driver = int(out.split(".")[0]) if out else 0
+except Exception:
+    driver = 0
+print("GPU driver:", driver or "unknown")
+if not _torch_check():
+    index = "cu130" if driver >= 580 else "cu126"
+    url = "https://download.pytorch.org/whl/%s" % index
+    print("⚠️  Installed torch has no CUDA support — installing the CUDA build (%s)" % index)
+    sh(sys.executable, "-m", "pip", "install", "-q", "--upgrade", "torch", "torchvision", "--index-url", url)
+    if not _torch_check():
+        raise SystemExit("torch still has no CUDA support after repair. The runtime cannot render — pick a GPU runtime and re-run.")
+print("CUDA: OK — %s" % torch.cuda.get_device_name(0))
 """
 
 code3 = """#@title 📦 Step 3: Get the models — only what this notebook needs
