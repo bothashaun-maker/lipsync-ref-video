@@ -51,11 +51,21 @@ def gpu_line():
     except Exception:
         return "No GPU — pick a GPU runtime first (Runtime, Change runtime type)."
 print("GPU:", gpu_line())
+try:
+    import torch
+    assert torch.cuda.is_available(), "torch reports no CUDA device"
+except Exception as e:
+    raise SystemExit("NO GPU — this runtime has no CUDA device (%s). Pick a GPU runtime first: Runtime, Change runtime type, T4 GPU — then run this notebook again." % e)
+print("CUDA: OK — %s" % torch.cuda.get_device_name(0))
 print("This notebook installs ComfyUI + the models, opens the editor — then you do the work there.")
 """
 
 code2 = """#@title 📦 Step 2: Install ComfyUI and H3 Editor (pinned)
 import os, subprocess, sys
+
+import torch
+if not torch.cuda.is_available():
+    raise SystemExit("NO GPU — this runtime has no CUDA device. Pick a GPU runtime first: Runtime, Change runtime type, T4 GPU. Nothing was installed.")
 
 def sh(*command):
     print("$", " ".join(command))
@@ -89,6 +99,9 @@ print("ComfyUI", said("git", "-C", ROOT, "describe", "--tags", "--always"), "| H
 code3 = """#@title 📦 Step 3: Get the models — only what this notebook needs
 #@markdown Models land in /content — your runtime's own disk. A ~18 GB set fits comfortably on a 112 GB runtime. A restart
 #@markdown loses them and re-downloads. If you set MODELS_ON_DRIVE = True, a Drive cache is kept instead. The live line redraws and shows bytes on disk.
+import torch
+if not torch.cuda.is_available():
+    raise SystemExit("NO GPU — this runtime has no CUDA device. Pick a GPU runtime first: Runtime, Change runtime type, T4 GPU. No models were downloaded.")
 # Each entry: (repo, file in the repo, ComfyUI folder under models/, label)
 # The checkpoint is the GGUF Q8_0-class file, not the INT8 safetensors: the pack
 # itself recommends INT8 only on 24 GB+ cards. On a T4 (16 GB) the GGUF is the
@@ -175,6 +188,10 @@ if MODELS_ON_DRIVE:
 code4 = """#@title 🚀 Step 4: Start ComfyUI and open the editor
 #@markdown The editor opens in its own tab — that is where you upload your character, song, and reference video, and where the take happens. The notebook does nothing further.
 import os, subprocess, sys, time, urllib.request
+
+import torch
+if not torch.cuda.is_available():
+    raise SystemExit("NO GPU — CUDA is not available in this runtime. Pick a GPU runtime first: Runtime, Change runtime type, T4 GPU.")
 
 if not globals().get("COMFY") or COMFY.poll() is not None:
     LOG = open("/content/comfyui.log", "a")
