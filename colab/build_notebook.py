@@ -25,7 +25,8 @@ md0 = """<div style='text-align: center; padding: 30px; background: linear-gradi
 4. **Match the song.** The editor queues shots per slice of the song at your chosen size. 1280×704 is the nearest ~720p the editor's 32px grid allows (1280×720 is refused); the default renders 1024×576. Upscale the finished cuts afterwards, as you planned.
 5. **The checkpoint is a GGUF.** A T4 (16 GB) cannot hold the pack's INT8 checkpoint (16.4 GB) — the pack says INT8 is for 24 GB+ cards. This notebook downloads the GGUF Q3_K_M (7.4 GB) instead. Smaller means some detail gives up; check the face and the audio before you keep a take.
 6. **The small encoder for a tight card.** When the 32B text encoder does not fit a T4, `SMALL_ENCODER = True` (Step 1) pulls a 4B encoder plus the 26 MB projection instead — the pack documents this for exactly that case. It knows less: named people and speech in other languages suffer. English, one character, clean prompts — it works. Listen to every line it speaks.
-7. **The editor opens before anything is uploaded.** There are no preloaded paths. Upload the character and the song in the editor, in the canvas. If you have a reference video, upload it too — the editor handles motion transfer from it.
+7. **Pick the 4B encoder in the editor before the first render.** The notebook downloads the 4B + projection, but the editor's default text encoder is the 32B — which is NOT downloaded. Pick it in the Project tab (Edit beside Model files) or in Models and their settings. A project that names a small encoder without its projection falls back to the 32B and fails.
+8. **The editor opens before anything is uploaded.** There are no preloaded paths. Upload the character and the song in the editor, in the canvas. If you have a reference video, upload it too — the editor handles motion transfer from it.
 
 Nothing in this notebook touches your files before you do. Open the editor and do the work there.
 """
@@ -194,6 +195,22 @@ print("✅ ComfyUI is up. The editor opens in a new tab, for you alone:")
 from google.colab import output
 output.serve_kernel_port_as_window(8188, path="/h3take/editor")
 
+print("")
+print("=" * 78)
+print("MODEL SELECTION — the notebook downloads files, the editor picks what renders.")
+print("=" * 78)
+print("Checkpoint: the only one installed is the GGUF Q3_K_M (7.4 GB). The editor's")
+print("HyperFlow profile picks it, since it is the only file it finds.")
+print("")
+print("Text encoder: the editor's default is the 32B (15.7 GB), which is NOT downloaded.")
+print("With SMALL_ENCODER = True (the default), the file on disk is the 4B + projection.")
+print("You MUST pick it in the editor, or the first render will fail:")
+print("  Project tab  →  Edit beside Model files  →  Text encoder  →  qwen3vl_4b...")
+print("  (or open Models and their settings and pick it there).")
+print("The 4B shows there as a projection-driven encoder. A project that names a")
+print("small encoder without a projection falls back to the 32B and fails.")
+print("=" * 78)
+
 # Optional public tunnel — flip PUBLIC_LINK = False in Step 1 to skip.
 if PUBLIC_LINK:
     # A Cloudflare quick tunnel: a public URL anyone can open. Honored fully by the notebook,
@@ -234,7 +251,7 @@ md5 = """## Notes
 - **The editor is the surface.** Step 4 opens the editor in a tab. Upload your character still there (Cast panel → Add → drag-and-drop), add your song as the track, and run the take in the editor. The notebook does no builds, no ops, no file handling beyond this.
 - **No preloaded paths.** There is no file or folder list anywhere in this notebook. Upload in the editor, whenever you are ready. If you want a fixed size, the editor starts you at 1024×576 — the 32px grid refuses literal 720p (1280×720); 1280×704 is the nearest.
 - **The checkpoint is the GGUF Q3_K_M.** The pack says INT8 needs a 24 GB+ card; on a T4 (16 GB) the 14B GGUF at 7.4 GB is the supported file. It gives up some detail — check the face and the audio before you keep a take.
-- **The small encoder (4B) is the T4 path.** With `SMALL_ENCODER = True` (the default here), Step 3 downloads the 4B encoder plus the 26 MB projection (~4.9 GB instead of 15.7 GB). The project you build in the editor selects it in its Model settings. The pack warns it knows less: named people and speech in languages other than English suffer most. Set `SMALL_ENCODER = False` and the 32B in Step 3 is used instead — you need a card that can hold it.
+- **The small encoder (4B) is the T4 path — and it is a project setting, not a notebook default.** Step 3 downloads the 4B + projection. The editor's default text encoder is the 32B, which is NOT installed. Pick the 4B in the Project tab (Edit beside Model files) or in Models and their settings before the first render. A project that names a small encoder without its projection falls back to the 32B and fails. The pack warns it knows less: named people and speech in languages other than English suffer most. Set `SMALL_ENCODER = False` and the 32B in Step 3 is used instead — you need a card that can hold it.
 - **Restart loses the models** — /content is ephemeral; a new session re-downloads (~18 GB 4B path / ~28 GB 32B path). OPT-IN via `MODELS_ON_DRIVE = True` keeps a Drive cache.
 - **Character sheet.** The still is one picture of the face, not a sheet. If you can, give the cast 3–8 pictures cropped tight — face and head from a few angles (front, three-quarter, side), no fixed outfit in any of them. Tight crops hold the face. One or two pictures per look, cropped below the chin, and never a face in the look picture.
 - **Ref-video (optional).** Bring a reference video into the editor and upload it there — the editor handles motion transfer from it. See the pack's `docs/motion-transfer.md` for the modes and models.
