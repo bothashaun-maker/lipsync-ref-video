@@ -33,6 +33,7 @@ The example: drop your character portrait in the Files pane, drop your song into
 code1 = """#@title 📦 Step 1: Settings — the paths you will point at
 #@markdown Pick the GPU runtime (Runtime, Change runtime type) before anything else, then run this cell.
 MODELS_ON_DRIVE = False      # @param {type:"boolean"} -- opt-in only: keep a Drive cache copy. Plain /content works for an ~18 GB set on a 112 GB runtime
+PUBLIC_LINK = True           # @param {type:"boolean"} -- True: a Cloudflare quick tunnel gives you a public URL to the editor. Anyone who opens it sees the editor and can drive the render for this session's lifetime. False: only the Colab window.
 COMFYUI_REF = "v0.45.0"      # @param {type:"string"}
 EDITOR_REF = "fb1deb5"      # @param {type:"string"} -- H3 Editor 0.21.0, pinned
 SMALL_ENCODER = True       # @param {type:"boolean"} -- True on a T4: the 4B encoder + 26 MB projection (~4.9 GB) instead of the 32B (15.7 GB). The pack says to use it only when the 32B does not fit; it knows less — speech and named people suffer most
@@ -200,9 +201,44 @@ for _ in range(180):
         time.sleep(2)
 else:
     raise SystemExit("ComfyUI did not answer in six minutes. See /content/comfyui.log")
-print("✅ ComfyUI is up. The editor opens in a new tab, for you alone:")
+print("✅ ComfyUI is up.")
 from google.colab import output
 output.serve_kernel_port_as_window(8188, path="/h3take/editor")
+
+# Optional public tunnel — flip PUBLIC_LINK = False in Step 1 to skip.
+if PUBLIC_LINK:
+    # A Cloudflare quick tunnel: a public URL anyone can open. Honored fully by the notebook,
+    # but it exposes this editor and the whole render workflow to the internet for this
+    # session's lifetime. Close it by ending the Colab runtime (killing the tab).
+    import threading, urllib.request, re, time
+    try:
+        bin_path = "/content/cloudflared"
+        if not os.path.exists(bin_path):
+            urllib.request.urlretrieve(
+                "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64",
+                bin_path)
+            os.chmod(bin_path, 0o755)
+        def tunnel_loop():
+            while True:
+                proc = subprocess.Popen([bin_path, "tunnel", "--url", "http://127.0.0.1:8188"],
+                                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                        text=True, bufsize=1)
+                for line in proc.stdout:
+                    m = re.search(r"https://[a-z0-9-]+\.trycloudflare\.com", line)
+                    if m and not print_done["seen"]:
+                        print_done["seen"] = True
+                        print("PUBLIC LINK — anyone who opens it sees your editor and can drive the render:")
+                        print("  " + m.group(0))
+                        print("")
+                        print("Use the Colab window above instead if you do not want a public link.")
+                proc.wait()
+                time.sleep(5)
+        print_done = {"seen": False}
+        t = threading.Thread(target=tunnel_loop, daemon=True)
+        t.start()
+        time.sleep(12)
+    except Exception as e:
+        print("Tunnel unavailable (%s) — the Colab window above still has the editor." % e)
 """
 
 code5 = """#@title 🎥 Step 5: Build the lipsync clips
@@ -380,8 +416,8 @@ md8 = """## Notes
 - **Character sheet.** The still is one picture of the face, not a sheet. If you can, give the cast 3–8 pictures cropped tight — face and head from a few angles (front, three-quarter, side), no fixed outfit in any of them. Tight crops hold the face. One or two pictures per look, cropped below the chin, and never a face in the look picture.
 - **Ref-video (optional).** Bring a reference video into the Files pane, set `REF_VIDEO` in Step 1, and Step 6 queues a motion-transfer clip. The source footage stays untouched — motion transfer adds a new take next to it. See `docs/motion-transfer.md` in the pack for the modes (replace, new scene, pose choreography) and models.
 - **Logs.** ComfyUI writes to `/content/comfyui.log`. `!tail -50 /content/comfyui.log` shows the end of it.
-- **The editor link** from Step 4 works only in your own browser, signed in to this Colab. Nothing is exposed publicly.
-- **The editor is not a Gradio app** — there is no public link by design; the editor is a ComfyUI web extension opened in its own tab.
+- **The editor link.** Step 4 opens the editor in a Colab window (your own browser). If `PUBLIC_LINK = True` (Step 1), a Cloudflare quick tunnel is also started and the editor gets a public URL — printed in the cell output and printed again with the tunnel. **Anyone who opens that URL sees your editor and can drive the render.** Set `PUBLIC_LINK = False` to skip it.
+- **The editor is not a Gradio app** — there is no public link by default; the editor is a ComfyUI web extension opened in its own tab.
 """
 
 cells = []
