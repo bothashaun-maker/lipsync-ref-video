@@ -307,13 +307,18 @@ if PUBLIC_LINK:
 
     import json, sys
     cf = start_cloudflare_tunnel(8188)
-    # Mark the late phase right away so the thread prints the link itself.
-    cf["late"] = True
+    # The ACE notebook waits here and prints the link only once the tunnel is ready.
+    # The background thread keeps the tunnel up; the cell itself prints the link
+    # deterministically from the main thread so the URL is actually visible.
+    deadline = time.time() + 90
+    while not cf["ready"] and time.time() < deadline:
+        time.sleep(1)
     if cf["ready"]:
         print("🌐 Cloudflare: %s" % cf["url"])
+        print("Anyone who opens this URL sees your editor and can drive the render.")
     else:
-        print("🌐 Cloudflare: opening, the link appears here within about a minute")
-    print("Add it to the browser if you want a public URL: anyone who opens it sees the editor.")
+        print("🌐 Cloudflare: not up yet — the background thread is still retrying.")
+        print("If it never comes up, the editor is still at the Colab window above.")
 
 """
 
