@@ -15,7 +15,7 @@ md0 = """<div style='text-align: center; padding: 30px; background: linear-gradi
   <img src="https://img.shields.io/badge/Colab-T4%20GPU-4285F4?style=for-the-badge&logo=google-colab&logoColor=white" />
 </p>
 
-**Quick start:** choose **Runtime → Change runtime type → T4 GPU**, run **Step 1** → **Step 2** → **Step 3** → **Step 4**, then open the editor link (the Colab window, or the public link if you kept `PUBLIC_LINK = True`). Upload your character still and your song in the editor, and run the take there.
+**Quick start:** choose **Runtime → Change runtime type → T4 GPU**, run **Step 1** → **Step 2** → **Step 3** → **Step 4**. Step 4 embeds ComfyUI directly in its cell output — click **H3 Editor** in the sidebar. If `PUBLIC_LINK = True`, one public URL is printed only after it is verified reachable. Upload your character still and your song in the editor, and run the take there.
 
 ## 🎛️ How to get a good render
 
@@ -210,7 +210,7 @@ if MODELS_ON_DRIVE:
 """
 
 code4 = """#@title 🚀 Step 4: Start ComfyUI and open the editor
-#@markdown The editor opens in its own tab — that is where you upload your character, song, and reference video, and where the take happens. The notebook does nothing further.
+#@markdown ComfyUI is embedded in this cell output (private to you). The editor is the H3 Editor tab inside the ComfyUI page. If PUBLIC_LINK is on, ONE public URL is printed only after it is verified reachable.
 import os, subprocess, sys, time, urllib.request
 
 import torch
@@ -219,26 +219,33 @@ if not torch.cuda.is_available():
 
 if not globals().get("COMFY") or COMFY.poll() is not None:
     LOG = open("/content/comfyui.log", "a")
-    # --disable-cuda-malloc: with PyTorch's async CUDA allocator, a second final in a row ended the process.
-    COMFY = subprocess.Popen([sys.executable, "main.py", "--listen", "127.0.0.1", "--port", "8188", "--disable-cuda-malloc"],
+    # --listen 0.0.0.0 so Colab's port proxy can reach it. --disable-cuda-malloc: with
+    # PyTorch's async CUDA allocator, a second final in a row ended the process.
+    COMFY = subprocess.Popen([sys.executable, "main.py", "--listen", "0.0.0.0", "--port", "8188", "--disable-cuda-malloc"],
                              cwd=ROOT, stdout=LOG, stderr=subprocess.STDOUT)
-for _ in range(180):
+
+def _local_ok(path):
     try:
-        urllib.request.urlopen("http://127.0.0.1:8188/h3take/api/projects", timeout=3)
-        break
+        with urllib.request.urlopen("http://127.0.0.1:8188" + path, timeout=3) as r:
+            return r.status == 200
     except Exception:
-        if COMFY.poll() is not None:
-            raise SystemExit("ComfyUI stopped. The end of its log:\\n" + open("/content/comfyui.log").read()[-3000:])
-        time.sleep(2)
+        return False
+
+for _ in range(180):
+    if _local_ok("/") and _local_ok("/h3take/api/projects"):
+        break
+    if COMFY.poll() is not None:
+        raise SystemExit("ComfyUI stopped. The end of its log:\\n" + open("/content/comfyui.log").read()[-3000:])
+    time.sleep(2)
 else:
-    raise SystemExit("ComfyUI did not answer in six minutes. See /content/comfyui.log")
-print("✅ ComfyUI is up. The ComfyUI page opens in a new tab — the editor is a sidebar tab in it.")
+    raise SystemExit("ComfyUI did not serve its page and API in six minutes. See /content/comfyui.log")
+print("✅ ComfyUI is up. Loading it inside this notebook cell (no localhost link, no popup window).")
 from google.colab import output
-output.serve_kernel_port_as_window(8188)
+output.serve_kernel_port_as_iframe(8188, height=900)
 
 print("")
-print("Open the editor: in the new tab, click H3 Editor in the sidebar (or the Open H3 Editor menu item).")
-print("The editor is NOT a standalone page — it loads inside the ComfyUI window.")
+print("Open the editor: in the embedded ComfyUI page above, click H3 Editor in the sidebar (or the Open H3 Editor menu item).")
+print("The editor is NOT a standalone page — it loads inside the ComfyUI page.")
 print("=" * 78)
 print("MODEL SELECTION — the notebook downloads files, the editor picks what renders.")
 print("=" * 78)
@@ -255,11 +262,11 @@ print("small encoder without a projection falls back to the 32B and fails.")
 print("=" * 78)
 
 # Optional public tunnel — flip PUBLIC_LINK = False in Step 1 to skip.
-# This is the same mechanism the ACE notebook uses: a background supervisor that
-# retries up to 4 times, verifies DNS, prints the link once it resolves, and
-# replaces a dropped tunnel. The link is NOT known until the tunnel is up.
+# Only ONE public link is printed, and only after an actual HTTP request through
+# the tunnel returns 200. No "warming up" URL is printed: opening a quick-tunnel
+# URL before its route is live is what produced the Cloudflare 403 page.
 if PUBLIC_LINK:
-    import atexit, stat, threading, re
+    import atexit, json, re, stat, threading
 
     def _first_line(e):
         return str(e).splitlines()[0][:200]
@@ -272,80 +279,85 @@ if PUBLIC_LINK:
         except Exception:
             return None
 
+    def _public_status(url):
+        try:
+            req = urllib.request.Request(url + "/h3take/api/projects", headers={"User-Agent": "Mozilla/5.0"})
+            with urllib.request.urlopen(req, timeout=12) as r:
+                return r.status
+        except Exception as e:
+            return getattr(e, "code", None) or type(e).__name__
+
     def start_cloudflare_tunnel(port):
-        # A copy of the AIQUEST LTX notebook's exact mechanism. The link only works once
-        # cloudflared has registered with Cloudflare's edge AND the random trycloudflare.com
-        # name is in DNS — a browser that asks too early caches "not found" for minutes.
-        # cloudflared tries QUIC (UDP) first, which Colab blocks: hence --protocol http2.
-        found = {"url": None, "registered": False, "ready": False, "proc": None}
+        found = {"url": None, "registered": False, "proc": None, "log": []}
         binary = "/tmp/cloudflared"
         try:
             if not os.path.exists(binary):
+                tmp = binary + ".part"
                 urllib.request.urlretrieve(
-                    "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64", binary)
+                    "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64", tmp)
+                os.replace(tmp, binary)
                 os.chmod(binary, os.stat(binary).st_mode | stat.S_IEXEC)
             tunnel = subprocess.Popen(
                 [binary, "tunnel", "--url", "http://127.0.0.1:%d" % port, "--no-autoupdate", "--protocol", "http2"],
                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
             found["proc"] = tunnel
-            atexit.register(tunnel.kill)
+            atexit.register(lambda: tunnel.poll() is None and tunnel.kill())
         except Exception as e:
             print("⚠️ Cloudflare tunnel unavailable: %s" % _first_line(e))
             return found
 
         def _watch():
             for line in tunnel.stdout:  # keep draining so cloudflared never blocks on a full pipe
-                match = re.search(r"https://(?!api\.)[a-z0-9-]+\.trycloudflare\.com", line)
+                found["log"] = (found["log"] + [line.strip()])[-8:]
+                match = re.search(r"https://(?!api\\.)[a-z0-9-]+\\.trycloudflare\\.com", line)
                 if match and not found["url"]:
                     found["url"] = match.group(0)
                 if "Registered tunnel connection" in line:
                     found["registered"] = True
 
-        def _wait_ready():
-            deadline, registered_at = time.time() + 300, None
-            while time.time() < deadline:
-                if found["registered"] and registered_at is None:
-                    registered_at = time.time()
-                published = _dns_published(found["url"].split("//", 1)[1]) if found["url"] and registered_at else False
-                if published or (published is None and time.time() - registered_at > 15):
-                    found["ready"] = True
-                    print()
-                    print("✅ Cloudflare link is ready: %s" % found["url"])
-                    print()
-                    sys.stdout.flush()
-                    return
-                time.sleep(3)
-            print("⚠️ Cloudflare link did not come up within 5 minutes; the Colab window above is still the editor.")
-
         threading.Thread(target=_watch, daemon=True).start()
-        threading.Thread(target=_wait_ready, daemon=True).start()
         return found
 
-    import json, sys
     cf = start_cloudflare_tunnel(8188)
-    for _ in range(60):  # give the tunnel ~30 s to come up before printing the links
-        if cf["ready"]:
+    public_url, deadline = None, time.time() + 180
+    last_status = "waiting for cloudflared to print a URL"
+    while time.time() < deadline:
+        if cf["proc"] is not None and cf["proc"].poll() is not None:
+            last_status = "cloudflared exited: %s" % (cf["log"][-1][:200] if cf["log"] else "no output")
             break
-        time.sleep(0.5)
+        if cf["url"] and cf["registered"]:
+            if _dns_published(cf["url"].split("//", 1)[1]) is not False:
+                status = _public_status(cf["url"])
+                last_status = "public URL returned HTTP %s" % status
+                if status == 200:
+                    public_url = cf["url"]
+                    break
+        time.sleep(3)
+
     print("")
     print("=" * 70)
-    print("🌐 Cloudflare tunnel:", cf["url"] if cf["ready"] else ("warming up (%s) — wait for the '✅ Cloudflare link is ready' line before opening it; opening too early caches 'not found'" % cf["url"] if cf["url"] else "warming up — the link appears within about a minute"))
-    print("Anyone who opens the Cloudflare link sees your editor and can drive the render.")
+    if public_url:
+        print("🌐 PUBLIC LINK (verified HTTP 200): %s" % public_url)
+        print("Anyone with this link sees your editor and can drive the render.")
+        print("This link dies when the runtime stops or restarts.")
+    else:
+        print("⚠️ No public link came up (%s)." % last_status)
+        print("Use the embedded ComfyUI page above — it is the private view and needs no public link.")
     print("=" * 70)
 
 """
 
 md5 = """## Notes
 
-- **The editor is the surface.** Step 4 opens the editor in a tab. Upload your character still there (Cast panel → Add → drag-and-drop), add your song as the track, and run the take in the editor. The notebook does no builds, no ops, no file handling beyond this.
+- **The editor is the surface.** Step 4 embeds ComfyUI in the cell output (Colab iframe — the private view). Click H3 Editor in its sidebar. Upload your character still there (Cast panel → Add → drag-and-drop), add your song as the track, and run the take in the editor. The notebook does no builds, no ops, no file handling beyond this.
 - **No preloaded paths.** There is no file or folder list anywhere in this notebook. Upload in the editor, whenever you are ready. If you want a fixed size, the editor starts you at 1024×576 — the 32px grid refuses literal 720p (1280×720); 1280×704 is the nearest.
 - **The checkpoint is the GGUF Q3_K_M.** The pack says INT8 needs a 24 GB+ card; on a T4 (16 GB) the 14B GGUF at 7.4 GB is the supported file. It gives up some detail — check the face and the audio before you keep a take.
 - **The small encoder (4B) is the T4 path — and it is a project setting, not a notebook default.** Step 3 downloads the 4B + projection. The editor's default text encoder is the 32B, which is NOT installed. Pick the 4B in the Project tab (Edit beside Model files) or in Models and their settings before the first render. A project that names a small encoder without its projection falls back to the 32B and fails. The pack warns it knows less: named people and speech in languages other than English suffer most. Set `SMALL_ENCODER = False` and the 32B in Step 3 is used instead — you need a card that can hold it.
 - **Restart loses the models** — /content is ephemeral; a new session re-downloads (~18 GB 4B path / ~28 GB 32B path). OPT-IN via `MODELS_ON_DRIVE = True` keeps a Drive cache.
 - **Character sheet.** The still is one picture of the face, not a sheet. If you can, give the cast 3–8 pictures cropped tight — face and head from a few angles (front, three-quarter, side), no fixed outfit in any of them. Tight crops hold the face. One or two pictures per look, cropped below the chin, and never a face in the look picture.
 - **Ref-video (optional).** Bring a reference video into the editor and upload it there — the editor handles motion transfer from it. See the pack's `docs/motion-transfer.md` for the modes and models.
-- **The editor link.** Step 4 opens the editor in a Colab window (your own browser). If `PUBLIC_LINK = True` (Step 1), a Cloudflare quick tunnel is also started and the editor gets a public URL — printed in the cell output. **Anyone who opens that URL sees your editor and can drive the render.** Set `PUBLIC_LINK = False` to skip it.
-- **The editor is not a Gradio app** — there is no public link by default; the editor is a ComfyUI web extension opened in its own tab.
+- **The editor link.** Step 4 embeds ComfyUI in the cell output through Colab's iframe proxy — no popup tab and no `localhost` link to go stale. If `PUBLIC_LINK = True` (Step 1), a Cloudflare quick tunnel is also started, but **one** public URL is printed only after an HTTP check through the tunnel returns 200; if it never verifies, no dead link is printed and the embedded view above still works. **Anyone who opens that URL sees your editor and can drive the render.** Set `PUBLIC_LINK = False` to skip the tunnel.
+- **The editor is not a Gradio app** — there is no public link by default; the editor is a ComfyUI web extension opened inside the ComfyUI page (embedded above).
 - **The canvas workflow.** `workflows/Lipsync_Ref_Video_Studio.json` in this repo is the manual canvas version — three media nodes with auto-upload buttons (character image, song audio, reference video), wired to the H3 Take. Import it into the editor's own canvas if you want it. It needs the same GGUF checkpoint and models as the notebook.
 - **Logs.** ComfyUI writes to `/content/comfyui.log`. `!tail -50 /content/comfyui.log` shows the end of it.
 """
