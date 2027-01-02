@@ -212,38 +212,109 @@ print("small encoder without a projection falls back to the 32B and fails.")
 print("=" * 78)
 
 # Optional public tunnel — flip PUBLIC_LINK = False in Step 1 to skip.
+# This is the same mechanism the ACE notebook uses: a background supervisor that
+# retries up to 4 times, verifies DNS, prints the link once it resolves, and
+# replaces a dropped tunnel. The link is NOT known until the tunnel is up.
 if PUBLIC_LINK:
-    # A Cloudflare quick tunnel: a public URL anyone can open. Honored fully by the notebook,
-    # but it exposes this editor and the whole render workflow to the internet for this
-    # session's lifetime. Close it by ending the Colab runtime (killing the tab).
-    import threading, re
-    try:
-        bin_path = "/content/cloudflared"
-        if not os.path.exists(bin_path):
-            urllib.request.urlretrieve(
-                "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64",
-                bin_path)
-            os.chmod(bin_path, 0o755)
-        def tunnel_loop():
-            while True:
-                proc = subprocess.Popen([bin_path, "tunnel", "--url", "http://127.0.0.1:8188"],
-                                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                        text=True, bufsize=1)
+    import atexit, stat, threading, re
+
+    def _first_line(e):
+        return str(e).splitlines()[0][:200]
+
+    def _dns_published(host):
+        try:
+            req = urllib.request.Request("https://cloudflare-dns.com/dns-query?name=%s&type=A" % host,
+                                         headers={"accept": "application/dns-json"})
+            return bool(json.loads(urllib.request.urlopen(req, timeout=5).read()).get("Answer"))
+        except Exception:
+            return None
+
+    def start_cloudflare_tunnel(port):
+        # Opens a Cloudflare quick tunnel in the background and keeps it open.
+        found = {"url": None, "ready": False, "late": False, "proc": None}
+        binary = "/tmp/cloudflared"
+        for attempt in range(3):
+            try:
+                if not os.path.exists(binary):
+                    urllib.request.urlretrieve("https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64",
+                                               binary + ".part")
+                    os.replace(binary + ".part", binary)
+                    os.chmod(binary, os.stat(binary).st_mode | stat.S_IEXEC)
+                break
+            except Exception as e:
+                if attempt == 2:
+                    print("⚠️ Cloudflare tunnel unavailable (cloudflared download failed: %s)" % _first_line(e))
+                    return found
+                time.sleep(3)
+        atexit.register(lambda: found["proc"] and found["proc"].kill())
+
+        def open_tunnel(protocol):
+            state = {"url": None, "registered": False, "log": []}
+            cmd = [binary, "tunnel", "--url", "http://127.0.0.1:%d" % port, "--no-autoupdate"] + (["--protocol", protocol] if protocol else [])
+            proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
+
+            def read():
                 for line in proc.stdout:
-                    m = re.search(r"https://[a-z0-9-]+\\.trycloudflare\\.com", line)
-                    if m and not print_done["seen"]:
-                        print_done["seen"] = True
-                        print("\\nPUBLIC LINK — anyone who opens it sees your editor and can drive the render:")
-                        print("  " + m.group(0))
-                        print("Use the Colab window above instead if you do not want a public link.")
+                    state["log"] = (state["log"] + [line.strip()])[-6:]
+                    match = re.search(r"https://(?!api\.)[a-z0-9-]+\.trycloudflare\.com", line)
+                    if match and not state["url"]:
+                        state["url"] = match.group(0)
+                    if "Registered tunnel connection" in line:
+                        state["registered"] = True
+
+            threading.Thread(target=read, daemon=True).start()
+            return proc, state
+
+        def show(url):
+            found.update(url=url, ready=True)
+            if found["late"]:
+                print("🌐 Cloudflare: %s" % url)
+                sys.stdout.flush()
+
+        def supervise():
+            tries, last = 0, ""
+            while tries < 4:
+                tries += 1
+                proc, state = open_tunnel("http2" if tries < 4 else None)
+                found["proc"] = proc
+                deadline = time.time() + 60
+                while time.time() < deadline and proc.poll() is None and not (state["registered"] and state["url"]):
+                    time.sleep(1)
+                if not (state["registered"] and state["url"]):
+                    last = next((l for l in reversed(state["log"]) if "ERR" in l or "error" in l.lower()), state["log"][-1] if state["log"] else "")
+                    proc.kill()
+                    continue
+                host = state["url"].split("//", 1)[1]
+                settle = time.time() + 45
+                while time.time() < settle and proc.poll() is None:
+                    published = _dns_published(host)
+                    if published or (published is None and time.time() > settle - 30):
+                        break
+                    time.sleep(3)
+                if proc.poll() is not None:
+                    continue
+                show(state["url"])
                 proc.wait()
-                time.sleep(5)
-        print_done = {"seen": False}
-        t = threading.Thread(target=tunnel_loop, daemon=True)
-        t.start()
-        time.sleep(12)
-    except Exception as e:
-        print("Tunnel unavailable (%s) — the Colab window above still has the editor." % e)
+                found["ready"], found["late"] = False, True
+                print("⚠️ The Cloudflare tunnel closed; opening a new one (the link will change)")
+                sys.stdout.flush()
+                tries = 0
+            print("⚠️ No Cloudflare link after 4 tries. cloudflared said: %s" % (last[:200] or "nothing"))
+            sys.stdout.flush()
+
+        threading.Thread(target=supervise, daemon=True).start()
+        return found
+
+    import json, sys
+    cf = start_cloudflare_tunnel(8188)
+    # Mark the late phase right away so the thread prints the link itself.
+    cf["late"] = True
+    if cf["ready"]:
+        print("🌐 Cloudflare: %s" % cf["url"])
+    else:
+        print("🌐 Cloudflare: opening, the link appears here within about a minute")
+    print("Add it to the browser if you want a public URL: anyone who opens it sees the editor.")
+
 """
 
 md5 = """## Notes
